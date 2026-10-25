@@ -1,3 +1,15 @@
+## Git Workflow
+
+Use `develop` for integration of ongoing work. Keep `main` for validated,
+release-ready checkpoints.
+
+Start feature and refactor branches from `develop` and merge them back into
+`develop`. Small changes may be made directly on `develop`. Run the relevant
+checks before merging completed release work into `main`.
+
+Do not rewrite existing history to establish this workflow. Commit and push
+only when requested by the user.
+
 ## Design Documentation
 
 Before implementing significant architectural changes or new features, create or update a design document under `docs/designs/`.

@@ -29,6 +29,12 @@ Runtime releases use `runtime-v<version>` and application releases use
 `v<version>`; each has a separate PyPI workflow. See
 [runtime release setup](packages/runtime/README.md#releasing).
 
+Development uses `develop` as the integration branch; `main` holds validated,
+release-ready checkpoints. Start feature and refactor branches from `develop`
+and merge them back there. Small changes can go directly onto `develop`.
+Merge tested release work into `main` when ready to release, then create the
+appropriate release tag. Existing release tags and history remain unchanged.
+
 Python 3.15 is the development and release default (`.python-version`). The base
 application and standalone runtime retain Python 3.10–3.15 compatibility in CI.
 Pushes and pull requests test Python 3.10 and 3.15; weekly and manually triggered
