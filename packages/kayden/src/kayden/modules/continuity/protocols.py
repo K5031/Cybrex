@@ -23,7 +23,7 @@ class Consolidation(TypedDict):
     historical_summary: str | None
 
 
-@protocol(name="kayden.memory", version="1")
+@protocol(name="kayden.memory", version="2")
 class Memory(Protocol):
     @request
     def append(self, *, messages: list[dict[str, Data]]) -> None: ...
@@ -44,5 +44,3 @@ class Memory(Protocol):
     def parse_compaction(self, *, output: str) -> Consolidation: ...
     @request
     def commit_compaction(self, *, plan: Plan, result: Consolidation) -> bool: ...
-    @request
-    def reset_context(self) -> None: ...

@@ -48,6 +48,30 @@ class MemoryActions(ToolInterface):
             {
                 "type": "function",
                 "function": {
+                    "name": "read_history_messages",
+                    "description": (
+                        "Read exact original messages covered by a historical "
+                        "summary found with search_history. Use its summary ID "
+                        "and page cursor; old originals may be unavailable."
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "summary_id": {"type": "integer", "minimum": 1},
+                            "cursor": {"type": "string"},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                            "max_characters": {
+                                "type": "integer", "minimum": 256, "maximum": 16000,
+                            },
+                        },
+                        "required": ["summary_id"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "remember",
                     "description": (
                         "Immediately add one explicit memory to long-term text memory. "
@@ -68,12 +92,32 @@ class MemoryActions(ToolInterface):
                     "name": "forget_memory",
                     "description": (
                         "Remove one exact line from long-term text memory at the "
-                        "user's request. Use list_memories first if its wording is unknown."
+                        "user's request. This does not erase archived conversations. "
+                        "Use list_memories first if its wording is unknown."
                     ),
                     "parameters": {
                         "type": "object",
                         "properties": {"content": memory_content},
                         "required": ["content"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "delete_history_segment",
+                    "description": (
+                        "At the user's explicit request, permanently remove one "
+                        "historical summary and its archived original messages. "
+                        "This does not remove facts from rolling or long-term memory."
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "summary_id": {"type": "integer", "minimum": 1},
+                        },
+                        "required": ["summary_id"],
                         "additionalProperties": False,
                     },
                 },
@@ -136,6 +180,11 @@ class MemoryActions(ToolInterface):
                 "Searched conversation history",
                 "Couldn’t search conversation history",
             ),
+            "read_history_messages": (
+                "Reading original messages",
+                "Read original messages",
+                "Couldn’t read original messages",
+            ),
             "remember": (
                 f"Saving “{content}”" if content else "Saving a memory",
                 "Updated long-term memory",
@@ -145,6 +194,11 @@ class MemoryActions(ToolInterface):
                 f"Forgetting “{content}”" if content else "Forgetting a memory",
                 "Updated long-term memory",
                 "Couldn’t update long-term memory",
+            ),
+            "delete_history_segment": (
+                "Deleting a history segment",
+                "Deleted a history segment",
+                "Couldn’t delete the history segment",
             ),
             "list_memories": (
                 "Checking long-term memory",
@@ -156,6 +210,13 @@ class MemoryActions(ToolInterface):
         return {"running": running, "finished": finished, "failed": failed}[state]
 
     def operation(self, name, arguments):
+        if name == "delete_history_segment":
+            return OperationDefinition(
+                id="tool.delete_history_segment",
+                label="Delete historical summary and original messages",
+                effects=frozenset({"memory.delete"}),
+                default_decision="ask",
+            )
         if name == "forget_memory":
             content = " ".join(str(arguments.get("content", "")).split())[:72]
             label = f"Forget “{content}”" if content else "Forget a memory"
@@ -180,6 +241,13 @@ class MemoryActions(ToolInterface):
                 raise ValueError("limit must be an integer")
             return self.memory.search_history(query, limit)
 
+        if name == "read_history_messages":
+            if not isinstance(arguments, dict) or not set(arguments) <= {
+                "summary_id", "cursor", "limit", "max_characters"
+            }:
+                raise ValueError("invalid history retrieval arguments")
+            return self.memory.read_history_messages(**arguments)
+
         if name == "remember":
             content = self._content(arguments)
             added = self.memory.remember_text(content)
@@ -188,8 +256,18 @@ class MemoryActions(ToolInterface):
         if name == "forget_memory":
             content = self._content(arguments)
             if self.memory.forget_text(content):
-                return "Forgot it."
+                return "Removed from long-term memory; archived history remains."
             return "No exact memory matched that text."
+
+        if name == "delete_history_segment":
+            if not isinstance(arguments, dict) or set(arguments) != {"summary_id"}:
+                raise ValueError("arguments must contain only summary_id")
+            summary_id = arguments["summary_id"]
+            if type(summary_id) is not int or summary_id < 1:
+                raise ValueError("summary_id must be a positive integer")
+            if self.memory.delete_history_segment(summary_id):
+                return "Deleted the historical summary and its original messages."
+            return "No historical summary matched that ID."
 
         if name == "list_memories":
             if arguments:

@@ -73,13 +73,15 @@ class Module(MemoryInterface):
         max_characters=14000,
         max_recall_characters=28000,
         compacted_history_messages=None,
+        history_page_messages=10,
+        history_page_characters=8000,
     ):
         self.backend = ContinuityStore(database_path)
         self.max_characters = max(256, int(max_characters))
         self.max_recall_characters = max(256, int(max_recall_characters))
-        # Accept the retired option so existing configs still start. Consolidated
-        # raw messages are now always removed immediately.
-        self.backend.prune_compacted_messages()
+        self.history_page_messages = max(1, min(int(history_page_messages), 50))
+        self.history_page_characters = max(256, min(int(history_page_characters), 16000))
+        # Keep the retired option accepted for existing configurations.
         self._actions = MemoryActions(self)
 
     def append(self, messages: list[dict]) -> None:
@@ -205,10 +207,8 @@ class Module(MemoryInterface):
             result.memory.strip(),
             result.historical_summary.strip(),
             plan.through_checkpoint,
+            plan.messages,
         )
-
-    def reset_context(self) -> None:
-        self.backend.reset_context()
 
     def contributions(self):
         return self._actions.contributions()
@@ -231,7 +231,8 @@ class Module(MemoryInterface):
             header = (
                 "Historical summary "
                 f"{result['id']} (messages {result['from_message_id']}–"
-                f"{result['through_message_id']}, {result['created_at']}):\n"
+                f"{result['through_message_id']}, {result['created_at']}; "
+                f"originals: {self._source_availability(result)}):\n"
             )
             used = sum(len(entry) for entry in entries) + max(0, len(entries) * 2)
             available = self.max_recall_characters - used - len(header)
@@ -240,5 +241,26 @@ class Module(MemoryInterface):
             summary = result["summary"][:available].rstrip()
             entries.append(header + summary)
         return "\n\n".join(entries)
+
+    @staticmethod
+    def _source_availability(result: dict) -> str:
+        count = result["available_count"]
+        expected = result["source_message_count"]
+        if not count:
+            return "unavailable"
+        return "complete" if expected is not None and count == expected else "partial"
+
+    def read_history_messages(
+        self, summary_id: int, cursor: str | None = None,
+        limit: int | None = None, max_characters: int | None = None,
+    ) -> str:
+        return self.backend.read_history_messages(
+            summary_id, cursor,
+            self.history_page_messages if limit is None else limit,
+            self.history_page_characters if max_characters is None else max_characters,
+        )
+
+    def delete_history_segment(self, summary_id: int) -> bool:
+        return self.backend.delete_history_segment(summary_id)
 
 __all__ = ["ContinuityStore", "Module"]

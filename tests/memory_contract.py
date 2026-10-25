@@ -56,13 +56,3 @@ class MemoryContractTests:
             ["three", "four"],
         )
 
-    def test_contract_reset_starts_fresh_context(self):
-        self.memory.append([
-            {"role": "user", "content": "preserved in history"},
-        ])
-
-        self.memory.reset_context()
-
-        self.assertEqual(self.memory.view().summary, "")
-        self.assertEqual(self.memory.view().messages, [])
-

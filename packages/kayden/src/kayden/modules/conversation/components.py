@@ -370,8 +370,6 @@ class MemoryInterface(ModuleInterface):
     ) -> bool:
         return False
 
-    def reset_context(self) -> None:
-        """Start fresh active context without requiring history deletion."""
 
 class ToolInterface(ModuleInterface):
     def offers(self):

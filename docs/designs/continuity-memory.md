@@ -1,135 +1,128 @@
 # Continuity memory
 
-**Status:** Implemented.
+**Status:** Implemented. This document describes the current verbatim archive.
 
-## Purpose
+## Purpose and state
 
-Continuity gives Kayden one ongoing, person-like conversation without placing
-the entire lifetime transcript into every model request. It separates active
-context from durable knowledge and searchable historical experience.
+Continuity supports one ongoing conversation without placing its lifetime
+transcript in every model request. Its SQLite database owns four forms of state:
 
-Compaction determines what Kayden actively remembers; historical summaries make
-older experience recoverable without retaining every raw message forever.
-
-## Stored state
-
-Continuity uses one SQLite database containing four forms of state:
-
-| State | Lifetime | Use |
+| State | Lifetime | Normal-turn use |
 | --- | --- | --- |
-| Active raw messages | Until successfully consolidated | Verbatim recent context and UI restoration |
-| Rolling conversation summary | Replaced at each compaction | Bounded continuity for the next turn |
-| Long-term memory document | Replaced or explicitly edited | Stable facts, preferences, decisions, and projects |
-| Historical summaries | Append-only | Searchable accounts of non-overlapping compacted segments |
+| Original user and completed assistant messages | Retained until explicit deletion | Only rows after the compaction checkpoint are active context |
+| Rolling summary | Replaced at each compaction | Automatically injected |
+| Long-term memory document | Replaced by consolidation or explicitly edited | Automatically injected |
+| Non-overlapping historical summaries | Retained until explicit deletion | Searched on demand |
 
-The rolling summary and long-term memory are injected automatically. Historical
-summaries are not injected; the model retrieves them with `search_history` when
-older detail is relevant.
+Message IDs and historical-summary IDs are stable SQLite autoincrement IDs.
+Compaction associates each covered original row with exactly one historical
+summary. Each new summary records the first and last actual message IDs and
+the number of rows selected. This row association, rather than an assumed
+contiguous numeric range, defines exact membership after deletions. Older
+summary range metadata is preserved as recorded; its source count is unknown
+if it predates the archive upgrade.
 
-## Turn and compaction flow
+Only the active rows after `context_state.through_message_id` appear in `view()`,
+`recent()`, prompt construction, or the next compaction plan. Archived originals
+remain in SQLite without consuming ordinary model context. The workflow stores
+user text and completed assistant replies; it does not archive every streamed
+fragment or tool trace.
 
-For an ordinary turn, the default workflow reads the current memory view, applies the
-context policy, injects the long-term memory into the system prompt, appends the
-new user message, runs the turn, and appends the assistant response.
+## Consolidation and budgets
 
-The context module decides when and how much to compact. A compaction plan keeps
-the newest raw turns verbatim and selects an older contiguous segment. One model
-call receives:
+The context module chooses when to compact and which newest complete turns to
+keep active. One inference call receives the prior rolling summary, prior
+long-term document, and newly selected original messages. It returns a
+replacement rolling summary, replacement long-term document, and a standalone
+summary of **only** that new segment. The workflow validates all three token
+budgets, retries once on invalid output, and never appends the cumulative
+rolling summary to the historical archive.
 
-- the previous rolling summary;
-- the previous long-term memory document;
-- only the newly selected raw messages.
+The cloud policy defaults to a 60,000-token window: approximately 4,000 tokens
+for the rolling summary, 4,000 for long-term memory, 33,000 of recent verbatim
+context, and 19,000 targeted free. Compaction starts when estimated free space
+falls below 10,000 tokens. Each historical summary has its own 4,000-token
+limit. Local context uses smaller configured budgets. The archive has no
+aggregate size limit.
 
-It must return exactly three outputs:
+The rolling summary repeatedly competes for bounded space. Older low-value
+detail may fade; important durable facts are separately consolidated into the
+long-term document. This is model-directed gradual decay, not deterministic
+expiry. Original messages remain available for exact retrieval.
 
-1. A replacement rolling summary derived from previous summary plus new segment.
-2. A replacement long-term memory document.
-3. A standalone historical summary of the new segment only.
+## Search and original-message retrieval
 
-The workflow parses the structured response, validates all configured token
-budgets, and retries once if parsing or size validation fails. A successful
-commit atomically replaces the two active documents, appends and indexes the
-historical summary, advances the checkpoint, and deletes the covered raw
-messages. If validation or commit fails, the previous state and raw messages
-remain available.
+`search_history` uses SQLite FTS5 with Porter stemming over historical
+summaries. It returns three matches by default, at most twenty, ranked by
+BM25, and caps combined displayed text at 28,000 characters by default. Each
+hit includes its summary ID, recorded message-ID range, and original-message
+availability: `complete`, `partial`, or `unavailable`. Existing summaries
+whose originals were deleted by older Kayden versions remain searchable but
+cannot yield invented transcript text. Surviving legacy originals are labelled
+partial because their original count is unknown.
 
-```text
-previous rolling summary --+
-previous long-term memory --+--> one consolidation call
-new raw segment ------------+          |
-                                        +--> replace rolling summary
-                                        +--> replace long-term memory
-                                        +--> append historical summary
-                                                     |
-                                              delete covered raw
-```
+`read_history_messages` is a separate Continuity tool contribution. Given a
+summary ID, it returns exact associated originals in chronological ID order as
+a JSON page with role, timestamp, content chunk, character offset, completion
+flag, and next cursor. Defaults are configurable with
+`history_page_messages=10` and `history_page_characters=8000`; callers may use
+smaller or larger per-call limits up to hard ceilings of 50 messages and
+16,000 output characters. The character ceiling includes JSON framing. A
+cursor scoped to the summary tracks `(message_id, character_offset)`, so even
+one long message can be reconstructed without silently truncating it or
+flooding model context. Retrieval never runs automatically on ordinary turns.
 
-## Gradual decay
+This is lexical summary search followed by exact source retrieval. There are
+no embeddings, semantic search, or additional consolidation calls.
 
-The rolling summary has a fixed budget and is repeatedly replaced. Older details
-therefore compete with newer context at every consolidation. Relevant old
-information may survive indefinitely; repetition, stale details, and noise tend
-to disappear. This is model-directed gradual decay, not a deterministic decay
-curve or time-based deletion rule.
+## Transactions, migration, and failure
 
-Durable facts are protected from conversational decay by the separate long-term
-memory document. Historical summaries preserve compressed accounts outside the
-active context.
+Compaction commits in one SQLite WAL transaction. It checks the expected
+checkpoint and that the ordered selected source text is still present, then
+inserts the historical summary, associates source rows, updates the FTS index,
+replaces the rolling and long-term documents, and advances the checkpoint.
+Later messages remain active. A stale plan or any error leaves the prior state
+and originals untouched. Failed, interrupted, malformed, or oversized model
+output is not committed.
 
-## Budgets and retrieval
+The schema migration adds nullable association and source-count columns,
+preserving the existing database path, message IDs, checkpoints, summaries,
+FTS entries, legacy key/value conversion, and long-term memory. It runs in a
+transaction and is idempotent. Existing surviving rows inside old summary
+ranges are associated; no deleted originals are fabricated. Startup no longer
+prunes compacted rows. The migration uses explicit transaction control because
+SQLite `executescript()` can commit implicitly. An old Kayden binary may prune
+retained rows if run after this upgrade, so a SQLite-consistent backup is
+recommended before downgrading. Such backups must also be considered when
+fulfilling later deletion requests.
 
-The cloud context policy defaults to a 60,000-token context with approximately:
+## Intentional deletion
 
-- 4,000 tokens for the rolling summary;
-- 4,000 tokens for long-term memory;
-- 33,000 tokens of recent verbatim conversation;
-- 19,000 tokens targeted free for the next turn, tools, and response.
+`remember` adds a long-term-memory line; `forget_memory` removes one exact
+normalized line from that document. Forgetting a line does **not** erase old
+conversations. `delete_history_segment` is a separate, explicitly scoped tool:
+it atomically deletes one historical summary, its associated original rows,
+and its FTS entry. It is routed through the existing contribution and
+permission machinery and asks by default; ordinary `forget_memory` remains
+allowed by default. Historical deletion does not automatically remove
+related wording from the rolling summary or long-term document; a full
+forgetting request must address those derived copies too. The unused
+`reset_context` contract was removed rather than adding an exceptional
+unindexed retrieval path.
 
-Compaction becomes necessary when fewer than 10,000 tokens are estimated free.
-Each historical summary has its own 4,000-token maximum, but the archive has no
-aggregate size limit. Local context uses smaller budgets appropriate to its
-configured 15,600-token window.
+## Invariants and limits
 
-Historical search uses SQLite FTS5 with Porter stemming. It returns three matches
-by default, accepts at most twenty, ranks lexically with BM25, and caps combined
-returned text at 28,000 characters. This is hybrid storage, not hybrid search:
-there is no embedding or semantic retrieval yet.
-
-## Explicit memory actions
-
-Continuity declares tools through the shared contribution registry:
-
-- `remember` appends a concise line immediately;
-- `forget_memory` removes one exact normalized line;
-- `list_memories` reads the active long-term document;
-- `search_history` searches permanent historical summaries.
-
-Automatic consolidation remains the primary mechanism for discovering durable
-information. Explicit tools handle immediate user intent and retrieval. Forgetting
-ordinary long-term memory currently defaults to allowed; it does not require a
-confirmation prompt.
-
-## Invariants
-
-- A historical summary describes only its newly compacted message range.
-- Historical ranges do not overlap and are recorded with message checkpoints.
-- The cumulative rolling summary is never appended to the historical archive.
-- Covered raw messages are deleted only in the successful state transaction.
-- Failed or oversized model output cannot replace stored memory.
-- The rolling summary, long-term document, and every generated historical entry
-  respect the active context policy's individual token budgets.
-- Secrets are not intentionally consolidated unless the user explicitly asks to
-  remember that exact information.
-- Legacy key/value memory migrates once into natural-text memory.
-
-## Trade-offs and limits
-
-Consolidation is lossy and model-dependent. The archive preserves compressed
-history, not exact quotations from deleted raw messages. FTS retrieval works well
-for remembered terms but can miss semantically related wording; semantic or
-hybrid retrieval is a future option once archive size and observed failures
-justify its cost.
-
-The database is durable but not currently encrypted. A future retention design
-should include export, explicit archive deletion, and private/non-retained turns
-without weakening the active-context model.
+- The runtime contains no memory-specific routing or storage code. Continuity
+  owns its SQLite schema and tool contributions. The memory protocol is version
+  2 because the unused `reset_context` operation was removed. The retrieval
+  tool does not require another protocol operation or shared Python type.
+- A new historical summary describes only its newly compacted source rows.
+  Its source associations are disjoint from other summaries.
+- The active view remains bounded by the context policy, independent of archive
+  size. Paginated retrieval enforces its own output ceiling.
+- Original content deleted by previous versions is permanently unavailable.
+  The database is durable but not encrypted. Archives and database backups can
+  contain sensitive text and grow without a configured storage cap.
+- Semantic changes to free-text summaries cannot be reliably redacted by exact
+  line matching. Archive deletion is scoped; it does not claim comprehensive
+  erasure of the same fact wherever else the model may have summarized it.

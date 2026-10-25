@@ -482,25 +482,29 @@ working conversational detail gradual decay: old information can survive indefin
 when it remains relevant, but must compete with newer context for a fixed summary
 budget. Stable facts, preferences, meaningful experiences, decisions, and ongoing work
 are maintained separately as flexible Markdown long-term memory. Non-overlapping
-historical summaries form an unbounded compressed archive that can be searched later.
+historical summaries form a searchable archive. Original user and completed assistant
+messages remain in SQLite after compaction, outside ordinary model context.
 
 Continuity validates all three generated documents against their token budgets and
 retries one rejected result. It commits the new summary, long-term memory, historical
-entry, and checkpoint in one SQLite transaction. Only after that transaction succeeds
-are the covered raw messages deleted. Failed, interrupted, malformed, or oversized
-consolidation never deletes source messages. Active messages that have not been
-consolidated are never pruned.
+entry, source-message associations, and checkpoint in one SQLite transaction. Failed,
+interrupted, malformed, or oversized consolidation leaves the previous state and
+original messages intact.
 
 Existing named key/value memories migrate once into the text memory document. The old
 `compacted_history_messages` setting is accepted for configuration compatibility but
-no longer retains a partial raw archive.
+no longer limits the archive. Originals deleted by older Kayden versions cannot be
+recovered during migration.
 
 The selected memory module contributes its own actions automatically; continuity
-provides `search_history`, `remember`, `forget_memory`, and `list_memories`.
-`search_history` queries the permanent compressed archive when an older experience is
-not in working memory. The other actions are immediate controls for explicit user
-requests. They are not the primary learning path: every message being removed from
-active context is reviewed during mandatory consolidation. Set `KAYDEN_DATA_DIR` to
+provides `search_history`, `read_history_messages`, `remember`, `forget_memory`,
+`delete_history_segment`, and `list_memories`. `search_history` locates relevant
+historical summaries; `read_history_messages` retrieves their exact original
+messages in bounded chronological pages. The other actions handle explicit user
+requests. `forget_memory` removes only a long-term-memory line; archive deletion
+removes one entire historical segment and its originals. It does not automatically
+remove related text from rolling or long-term memory. Every message leaving active
+context is reviewed during mandatory consolidation. Set `KAYDEN_DATA_DIR` to
 relocate the continuity database.
 
 ## Runtime Module Swapping
