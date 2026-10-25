@@ -161,9 +161,16 @@ The user approved retiring the legacy backend after testing the pronunciation fi
 After removal, the full suite passes 435 tests on Python 3.12 (one skip) and
 434 on Python 3.14 (two optional-native skips), with 38 subtests each. Wheel and
 sdist inspection confirms the legacy module is absent and `voice-output`
-installs Sherpa. Release workflows read the Python 3.15 default, but this machine
-has no Python 3.15 interpreter; its existing Python 3.12 environment remains
-intact. A local 3.15 install/run is not claimed.
+installs Sherpa. Python 3.15 was not installed locally at that checkpoint.
+
+After the user recreated the original `venv` with Python 3.15.1, all 436 tests
+and 38 subtests pass without skips, dependency consistency checks pass, and the
+isolated runtime wheel build and standalone proof succeed. Real Sherpa and
+eSpeak initialization also succeed. An offline native probe with the cached
+model generates the exact skipped-word regression sentence into a 24 kHz WAV
+without OOV warnings (about 3.01 seconds of audio, 1.03 seconds synthesis).
+This verifies local generation on Python 3.15; live playback and microphone
+interruption remain separate checks.
 
 References: [Kokoro bundle and voice IDs](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html),
 [upstream callback/playback example](https://github.com/k2-fsa/sherpa-onnx/blob/master/python-api-examples/offline-tts-play.py),

@@ -155,6 +155,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+venv.backup.*/
 
 # Spyder project settings
 .spyderproject

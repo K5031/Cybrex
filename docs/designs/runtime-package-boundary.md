@@ -413,7 +413,9 @@ regressions in `tests/test_bundled_protocols.py`: independent provider replaceme
 callback/object rejection, bounded Data, stale controls and nested stream cleanup.
 CI targets the suite and runtime-wheel proof on Python 3.10–3.15: routine
 changes test the oldest/latest versions, with all supported minor versions
-checked weekly and on manual dispatch. Protocol
+checked weekly and on manual dispatch. Wheel builds use normal PEP 517 isolation
+so declared build requirements (including setuptools) are installed independently
+of the test environment. Build tools are not runtime-wheel dependencies. Protocol
 introspection uses `inspect.get_annotations` on Python 3.10–3.13 and
 `annotationlib`'s forward-reference format on Python 3.14+, including signature
 inspection. Deferred event/contribution annotations are not read from raw class
@@ -424,8 +426,10 @@ wiring is tested with optional Qt imports explicitly blocked.
 
 Compatibility verification after this fix: the full suite passes locally on
 Python 3.12 (397 passed, one deferred-only skip, 37 subtests) and Python 3.14
-(398 passed, 37 subtests). Python 3.15 is a CI target, not a locally verified
-interpreter: it is not installed and the environment cannot download it.
+(398 passed, 37 subtests). Python 3.15 was not installed at that checkpoint.
+After the user upgraded the local environment to Python 3.15.1, the full suite
+passed 436 tests and 38 subtests with no skips. The isolated runtime wheel build
+and standalone non-AI wheel proof also passed on that interpreter.
 Optional Qt, voice and local-model dependencies are outside the base test matrix;
 no blanket Python 3.15 compatibility claim is made for those extras. Live GUI,
 microphone and network-provider checks remain separate from offline regressions.
