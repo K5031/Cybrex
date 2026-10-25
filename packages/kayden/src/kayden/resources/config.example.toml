@@ -22,7 +22,7 @@ modules = [
 ]
 
 # With multiple matching providers, give them IDs and select through bindings.
-# See README.md for explicit IDs and quoted package-name binding keys.
+# See docs/guide.md#configuration for explicit IDs and quoted binding keys.
 
 [assistant]
 name = "Kayden"

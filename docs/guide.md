@@ -1,0 +1,723 @@
+# Kayden guide
+
+Installation, configuration, and module development. Paths and shell commands
+refer to the repository root unless noted otherwise.
+
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Voice](#voice)
+- [Built-in modules](#built-in-modules)
+- [Continuous memory](#continuous-memory)
+- [Runtime module swapping](#runtime-module-swapping)
+- [Writing a module](#writing-a-module)
+- [Tests](#tests)
+
+## Installation
+
+```bash
+python -m pip install kayden
+kayden
+```
+
+To work from a source checkout instead:
+
+```bash
+git clone https://github.com/K5031/Kayden.git
+cd Kayden
+python3.15 -m venv venv
+source venv/bin/activate
+python -m pip install -e ./packages/runtime
+python -m pip install -e "./packages/kayden[dev]"
+```
+
+The runtime and application are separate projects under `packages/`; install
+the runtime first as shown above. Publishing a new application release also requires its
+matching runtime release to be available. No protocol API packages are needed.
+Runtime releases use `runtime-v<version>` and application releases use
+`v<version>`; each has a separate PyPI workflow. See
+[runtime release setup](../packages/runtime/README.md#releasing).
+
+Development uses `develop` as the integration branch; `main` holds validated,
+release-ready checkpoints. Start feature and refactor branches from `develop`
+and merge them back there. Small changes can go directly onto `develop`.
+Merge tested release work into `main` when ready to release, then create the
+appropriate release tag. Existing release tags and history remain unchanged.
+
+Python 3.15 is the development and release default (`.python-version`). The base
+application and standalone runtime retain Python 3.10–3.15 compatibility in CI.
+Pushes and pull requests test Python 3.10 and 3.15; weekly and manually triggered
+runs check every supported minor version. A separate latest-Python job installs
+the real speech dependencies. Tauri builds run when its module or desktop
+workflow changes, and can also be triggered manually.
+Optional Qt, voice, and local-model backends have their own dependency support;
+the base test matrix does not certify those extras on every Python version.
+When upgrading an existing checkout, create a fresh environment with the new
+interpreter (for example, `python3.15 -m venv .venv`) and reinstall your selected
+extras there. Keep the old environment until the replacement works; an existing
+virtual environment does not change interpreters when the project default changes.
+
+If this checkout was installed before the distribution was renamed from `k`,
+remove that stale editable installation once before reinstalling:
+
+```bash
+python -m pip uninstall k
+python -m pip install -e ./packages/runtime
+python -m pip install -e "./packages/kayden[dev]"
+```
+
+The base installation supports the TUI, DeepSeek, OpenAI API, and ChatGPT plan
+modules. The self-contained Tauri frontend module is currently built from the
+source checkout.
+Install only the other optional features you need:
+
+```bash
+python -m pip install "kayden[local]"         # local llama.cpp core
+python -m pip install "kayden[voice-dictation]"  # push-to-talk with Faster Whisper
+python -m pip install "kayden[voice-input]"      # always-listening OpenAI Whisper
+python -m pip install "kayden[voice-output]"     # Sherpa-ONNX speech output
+python -m pip install "kayden[all]"              # everything
+```
+
+When working from a checkout, append the same extra to the editable install—for
+example, `python -m pip install -e "./packages/kayden[local,dev]"`.
+
+If you'll use a local core or memory module, drop the GGUF models you want into
+`models/` when running from a checkout. A regular installation uses
+`$XDG_DATA_HOME/kayden/models/` (normally `~/.local/share/kayden/models/`).
+
+Run it:
+
+```bash
+kayden
+# Or: python -m kayden
+```
+
+On first run this creates `~/.config/kayden/config.toml` and
+`~/.config/kayden/system_prompt.txt` from defaults bundled with the package.
+Edit `config.toml` to pick your modules and `system_prompt.txt` to customize the
+assistant's personality.
+
+Some modules need credentials. The `deepseek` core reads `DEEPSEEK_API_KEY`,
+while the `openai` core reads `OPENAI_API_KEY`. The separate `chatgpt` core opens
+the official Continue with ChatGPT flow and uses an eligible Plus or Pro plan.
+
+## Configuration
+
+The default configuration uses DeepSeek, the full-screen TUI, continuous local
+history, and the starter tool set. The [bundled configuration](../packages/kayden/src/kayden/resources/config.example.toml)
+contains the complete composition. List package names directly, or mix in inline
+tables for options, explicit IDs, or disabled instances. For example, two entries
+from the default:
+
+```toml
+modules = [
+    "kayden.tui",
+    "kayden.deepseek",
+]
+
+[assistant]
+name = "Kayden"
+
+[permissions]
+# Exact operation overrides: "allow", "ask", or "deny".
+# "tool.forget_memory" = "deny"
+```
+
+`"kayden.tui"` is shorthand for `{ package = "kayden.tui" }`. An `id` is optional
+and defaults to the exact package name. To configure an entry inside that array:
+
+```toml
+modules = [
+    "kayden.tui",
+    { id = "model", package = "kayden.deepseek", options = { model = "deepseek-chat" } },
+]
+```
+
+Existing `[[modules]]` table syntax is also supported; the detailed examples below
+use that alternative. Choose one form per file—TOML cannot define `modules` both
+as an array assignment and as `[[modules]]` tables. Put a root `modules = [...]`
+assignment before `[assistant]`, `[permissions]`, and other table headers.
+
+`assistant.name` is the user-facing identity shown by every frontend. Changing
+it updates the window title, logo, assistant labels, and message composer; it
+does not rename the Kayden application or rewrite the system prompt.
+
+Kayden authorizes model tools and module-contributed controls at their actual
+execution boundaries. Ordinary operations, including forgetting one named
+memory, are allowed by default. Configure `tool.forget_memory` as `"ask"` or
+`"deny"` if you want a stricter policy. Each approval applies only to that
+request and its exact arguments. The broker governs cooperative module
+operations; it is not a sandbox for untrusted Python modules.
+
+For fully local inference, install the `local` extra and change the model and
+budget entries to:
+
+```toml
+[[modules]]
+id = "model"
+package = "kayden.llama_cpp"
+
+[[modules]]
+id = "budget"
+package = "kayden.local_context"
+```
+
+The local core does not support native tool calling yet, so the action strategy
+does not advertise tools to it.
+
+To use OpenAI instead, keep the cloud context package and change the model entry:
+
+```toml
+[[modules]]
+id = "model"
+package = "kayden.openai"
+```
+
+Then provide `OPENAI_API_KEY` in the environment.
+
+Web search and page fetching are separate modules. The default `web_exa`
+search module uses Exa's hosted MCP endpoint anonymously, subject to its free
+rate limits. Set `KAYDEN_EXA_API_KEY` (or `EXA_API_KEY`) for your own Exa quota.
+`web_fetch` retrieves a chosen page directly and may send its URL to Jina Reader
+when the site blocks direct access or requires JavaScript.
+
+To use a self-hosted SearXNG instance instead, replace `web_exa` with
+`web_searxng` and configure its base URL:
+
+```toml
+[[modules]]
+id = "search"
+package = "kayden.web_searxng"
+[modules.options]
+base_url = "http://127.0.0.1:8888"
+```
+
+The SearXNG instance must enable JSON responses. You can alternatively set
+`KAYDEN_SEARXNG_URL`. Do not enable both search modules simultaneously because
+both intentionally provide the same `search_web` tool. Use `web_fetch` alongside
+one search provider for reading pages and searching, respectively.
+
+To use your ChatGPT plan instead of API billing, set:
+
+```toml
+[[modules]]
+id = "model"
+package = "kayden.chatgpt"
+```
+
+On first launch Kayden opens the system browser for ChatGPT sign-in and plan-use
+consent. It stores the issued OAuth registration and rotating tokens in
+`~/.config/kayden/chatgpt.json` with owner-only permissions on Unix. Kayden uses
+the first model visible to the connected account; set `KAYDEN_CHATGPT_MODEL` to
+request a specific available model. The Tauri frontend also turns its model badge
+into a selector when the selected core advertises multiple models; a selection
+applies to subsequent responses for the current run. This connection does not give Kayden access
+to ChatGPT conversations or memories. Disconnect the app in ChatGPT settings if
+the local credentials are ever exposed.
+
+Choose the user experience independently from the rest of Kayden:
+
+```toml
+[[modules]]
+id = "ui"
+package = "kayden.tui"  # or kayden.qt / kayden.tauri
+```
+
+The Qt frontend is the pip-only desktop option. Install its module dependency,
+then select it in the config:
+
+```bash
+pip install "kayden[qt]"
+```
+
+```toml
+[[modules]]
+id = "ui"
+package = "kayden.qt"
+[modules.options]
+width = 1000
+height = 760
+```
+
+It supports streamed responses, tool and error activity, interruption, push-to-talk
+controls, assistant identity, transcript restoration, and runtime model selection.
+
+The desktop module opens in its full layout by default. For its compact
+always-on-top layout, add module-owned settings:
+
+```toml
+[[modules]]
+id = "ui"
+package = "kayden.tauri"
+[modules.options]
+mode = "floaty"
+```
+
+The `tauri` module owns its React/TypeScript client, Rust shell, Python bridge,
+metadata, and tests as one removable unit. The conversation workflow coordinates
+models, memory, actions, and tools; the desktop client connects through an
+authenticated local bridge bound only to `127.0.0.1`.
+
+To run the desktop client from a checkout, install Node.js, Rust, and
+[Tauri's platform prerequisites](https://v2.tauri.app/start/prerequisites/),
+then prepare the frontend once:
+
+```bash
+cd packages/kayden/src/kayden/modules/tauri/desktop
+npm install
+cd ../../../../../..
+```
+
+With the Tauri package selected, `kayden` launches the Tauri development client
+automatically. `KAYDEN_TAURI_MODE` can override the configured mode for a
+single launch. A prebuilt client can be selected with
+`KAYDEN_DESKTOP_BINARY=/path/to/kayden-desktop`. The future module marketplace
+can install or remove the complete `tauri` directory and its platform binary
+without changing Kayden's runtime or TUI.
+
+### Voice
+
+Voice remains optional. Install either or both extras, then add the modules you
+want to `~/.config/kayden/config.toml`:
+
+```toml
+[[modules]]
+id = "microphone"
+package = "kayden.dictation"  # push-to-talk with Faster Whisper + Silero VAD
+
+[[modules]]
+id = "speech"
+package = "kayden.sherpa_tts"
+```
+
+Sherpa-ONNX uses the Kokoro model without installing the Python Kokoro/Misaki
+stack. Install `voice-output` (or, from this checkout,
+`python -m pip install -e "./packages/kayden[voice-output]"`).
+
+Selecting this optional module opts into a one-time model download (~400 MB)
+when no local model path is supplied. Setup shows console download progress,
+fetches a pinned revision from the maintainer's
+[model repository](https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0),
+and checks the model/voice SHA-256 values before marking the cache ready. No
+Hugging Face login is needed. Later starts verify/reuse the cache without network
+access. The default cache is `$XDG_CACHE_HOME/kayden/sherpa_tts/`, normally
+`~/.cache/kayden/sherpa_tts/`; `cache_dir` can override it.
+
+Optional settings include `speaker_id` (default `3`, `af_heart` in the pinned
+bundle), `speed` (`1.0`), `num_threads` (`2`), and `device` (the normal
+output-device name or index). Set `download_model = false` to forbid downloads.
+English pronunciation is generated with bundled eSpeak through `phonemizer-fork`
+and passed explicitly to Sherpa, rather than relying on a dictionary that drops
+unknown words. This also handles contractions and names/acronyms. These optional
+phonemizer/eSpeak components retain their own upstream licences.
+An explicit `model_dir` or `KAYDEN_SHERPA_MODEL_DIR` uses your local extracted
+bundle instead; it is never overwritten or automatically repaired. For example:
+
+```toml
+options = { model_dir = "/path/to/kokoro-multi-lang-v1_0", download_model = false }
+```
+
+The legacy `kayden.kokoro` backend has been removed. Existing configurations can
+keep their speech instance ID and change its package to `kayden.sherpa_tts`;
+replace backend-specific options such as `voice` with the options above. Both
+`voice-output` and `all` include Sherpa and its pronunciation dependencies.
+Cached models, credentials, memory and prompts do not need to be recreated.
+
+You can also prepare the model before launching Kayden, without opening an audio
+device. The command asks before downloading; add `--yes` for unattended setup:
+
+```bash
+python -m kayden.modules.sherpa_tts --install-model
+```
+
+Before enabling playback, generate a listening WAV without opening an audio device:
+
+```bash
+python -m kayden.modules.sherpa_tts --output /tmp/sherpa-listen.wav
+python -m kayden.modules.sherpa_tts --output /tmp/sherpa-cancel.wav --cancel-after 0.25
+```
+
+The command refuses to overwrite files and reports first-audio latency, total
+synthesis time, audio duration, real-time factor, and cooperative cancellation
+return latency when requested. Synthesis timing includes WAV conversion/writing
+but excludes model loading/setup; these are not end-to-end playback measurements.
+The probe asks before a first-use download; noninteractive use requires `--yes`.
+Use `--offline` to forbid network access, or `--model-dir` to select an existing
+bundle. See [implementation and evaluation status](designs/sherpa-tts-prototype.md)
+for the checks performed and remaining playback limitations.
+
+With `dictation`, press the GUI's **Mic** button or `Ctrl-Y` in the TUI to
+start recording, then use the same control to stop. Kayden inserts the
+transcript into the message composer so you can correct it before sending.
+Press Escape while recording in the TUI to discard the clip. The transcription
+model is loaded lazily on the first completed recording.
+
+The `kayden.whisper` package remains available for hands-free,
+always-listening input. Install `voice-dictation` for `dictation`, or
+`voice-input` for `whisper`. Whisper contributes a microphone mute toggle to
+frontends that render generic controls. In the TUI, use `/mute`; `/controls`
+lists all controls contributed by the active modules.
+
+Check what Kayden can actually access before launching it:
+
+```bash
+kayden doctor
+```
+
+The command lists the microphone and output devices visible to Kayden. If the
+desired device is not selected automatically, set `KAYDEN_INPUT_DEVICE` or
+`KAYDEN_OUTPUT_DEVICE` to either its numeric index or part of its displayed
+name. Whisper now defaults to the much smaller `base.en` model; override it with
+`KAYDEN_WHISPER_MODEL`. Dictation defaults to `small.en`; override it with
+`KAYDEN_DICTATION_MODEL`, `KAYDEN_DICTATION_DEVICE`, and
+`KAYDEN_DICTATION_COMPUTE_TYPE`. Dictation uses portable CPU `int8` inference
+by default; opt into an installed CUDA runtime with
+`KAYDEN_DICTATION_DEVICE=cuda`. Configure Sherpa speech output with its module
+options, including `speaker_id`, `speed`, `num_threads`, and `device`.
+
+Whisper submits a phrase after about 2 seconds of silence. This keeps voice
+input conversational while still allowing brief pauses within a sentence.
+Its ambient calibration rejects implausibly high thresholds and falls back to
+the configured value. For a microphone whose driver reports unreliable ambient
+levels, use a fixed threshold:
+
+```toml
+[[modules]]
+id = "microphone"
+package = "kayden.whisper"
+[modules.options]
+energy_threshold = 1000
+calibrate = false
+```
+
+The first Whisper or Sherpa launch may download model data, so it needs network
+access. On Linux the process must also be able to reach PipeWire/PulseAudio (or
+ALSA) and its microphone permission must be enabled. A sandbox or container
+without `/dev/snd` and the desktop audio socket cannot provide voice.
+
+In compact arrays, put package options in an inline `options = { ... }` table.
+With `[[modules]]`, use the immediately following `[modules.options]` table.
+Set `id = "model"` for a role label, or use different explicit IDs such as `fast`
+and `smart` for multiple instances of the same package. Effective IDs must be
+unique, including disabled entries; no numbered IDs are generated. Update an
+existing instance rather than adding the same ID twice. Requirements
+resolve automatically when there is one matching provider; use
+`[bindings.<consumer-id>]` to select explicitly when several providers match.
+One module can provide several capabilities, and multiple modules can provide
+the same capability to different consumers.
+
+When an ID contains dots, quote it in binding tables:
+
+```toml
+[bindings."kayden.native_action"]
+inference = "fast"
+```
+
+The example selects an explicitly named `fast` provider when several match.
+UI package changes preserve the original instance ID by saving it explicitly,
+so bindings and contributed-control addresses remain stable after restart.
+
+Only the instance-based format is supported. If upgrading a category-based config,
+back it up and start from the bundled composition: replace `frontend = "qt"` with
+an instance using `package = "kayden.qt"`, and similarly select `kayden.chatgpt`,
+`kayden.continuity`, and other packages. Move each selected module's settings into
+its `[modules.options]` table. Keep the conversation and tool-service instances,
+and copy your `[assistant]`, `[permissions]`, and any custom database paths.
+Credentials, system prompts, and memory databases do not need to be recreated.
+The old combined `web` tool is now separate `kayden.web_fetch` and
+`kayden.web_exa` (or `kayden.web_searxng`) instances. A TUI or GUI already handles
+typed input; add `kayden.terminal_input` only if you explicitly need auxiliary
+terminal input. No old category registry or runtime adapter is loaded.
+
+## Built-in Modules
+
+| Capability | Module | Description |
+|---|---|---|
+| frontend | `tui` | Full-screen terminal chat with streaming, scrolling, and interruption |
+| frontend | `tauri` | React/Tauri desktop chat with full and compact floating layouts |
+| frontend | `qt` | Native PySide6/QML desktop chat installable entirely through pip |
+| input | `dictation` | Push-to-talk Faster Whisper input with VAD and editable transcripts |
+| input | `whisper` | Optional microphone input available to every frontend |
+| output | `sherpa_tts` | Optional Sherpa-ONNX/Kokoro speech output with automatic model setup |
+| core | `llama_cpp` | Local inference via llama.cpp, using a GGUF model from `models/` |
+| core | `deepseek` | Cloud inference via the DeepSeek API |
+| core | `openai` | Cloud inference via OpenAI (`gpt-6-luna` by default), with streaming and native tool calling |
+| core | `chatgpt` | OpenAI Responses inference using an eligible ChatGPT Plus/Pro plan and browser sign-in |
+| context | `local_context` | Selects active context and requests compaction using a local tokenizer |
+| context | `cloud_context` | Selects active context and requests compaction using cloud usage reports |
+| memory | `continuity` | Owns active conversation, bounded working memory, and searchable historical summaries in SQLite |
+| action | `native_action` | Runs the inner model/tool loop using the core's native function-calling protocol |
+| conversation | `conversation` | Owns turn ordering, interruption, context assembly, and compaction |
+| tool catalog | `tools_service` | Exposes contributed tools through a mediated capability |
+| tools | `clock` | Exposes the current local date and time |
+| tools | `calculator` | Safely evaluates arithmetic and common mathematical functions |
+| tools | `filesystem` | Reads, searches, creates, edits, moves, and deletes files beneath allowed roots |
+| tools | `web_fetch` | Extracts readable text from public pages, with a reader fallback |
+| tools | `web_exa` | Searches through Exa's hosted MCP endpoint |
+| tools | `web_searxng` | Searches through a configured SearXNG instance |
+
+## Continuous Memory
+
+Kayden's `continuity` memory module presents one ongoing conversation instead of
+requiring the user to manage sessions. Recent user and assistant messages are saved to
+`$XDG_DATA_HOME/kayden/continuity.sqlite3` (normally
+`~/.local/share/kayden/continuity.sqlite3`) and recent messages are restored when
+the app starts.
+
+Near the model's context limit, the application asks the selected core to consolidate
+older context while the memory module retains the latest complete turns verbatim.
+The cloud policy compacts by token budget rather than message count: for its default
+60k working context it targets roughly 33k tokens of recent conversation, a summary
+below 4k, up to 4k for durable memories, and 19k free after compaction. Compaction
+starts at a lower 10k free-space watermark so it does not run after every exchange.
+Each appended historical summary has a separate 4k-token limit under the cloud policy;
+the archive as a whole has no configured size limit. Historical search requests three
+matches by default and returns at most roughly 8k tokens of archive text. These are
+budgets rather than separate storage limits.
+
+Every consolidation produces three outputs in one model call. It replaces the rolling
+summary and long-term memory document, while permanently appending a standalone
+historical summary of only the newly consolidated messages. Repeated replacement gives
+working conversational detail gradual decay: old information can survive indefinitely
+when it remains relevant, but must compete with newer context for a fixed summary
+budget. Stable facts, preferences, meaningful experiences, decisions, and ongoing work
+are maintained separately as flexible Markdown long-term memory. Non-overlapping
+historical summaries form an unbounded compressed archive that can be searched later.
+
+Continuity validates all three generated documents against their token budgets and
+retries one rejected result. It commits the new summary, long-term memory, historical
+entry, and checkpoint in one SQLite transaction. Only after that transaction succeeds
+are the covered raw messages deleted. Failed, interrupted, malformed, or oversized
+consolidation never deletes source messages. Active messages that have not been
+consolidated are never pruned.
+
+Existing named key/value memories migrate once into the text memory document. The old
+`compacted_history_messages` setting is accepted for configuration compatibility but
+no longer retains a partial raw archive.
+
+The selected memory module contributes its own actions automatically; continuity
+provides `search_history`, `remember`, `forget_memory`, and `list_memories`.
+`search_history` queries the permanent compressed archive when an older experience is
+not in working memory. The other actions are immediate controls for explicit user
+requests. They are not the primary learning path: every message being removed from
+active context is reviewed during mandatory consolidation. Set `KAYDEN_DATA_DIR` to
+relocate the continuity database.
+
+## Runtime Module Swapping
+
+The generic host owns module lifetime and resolved bindings. The conversation
+workflow owns the turn worker. Embedded callers can prepare one or several
+replacement instances and publish them together:
+
+```python
+from kayden.application.configuration import construct
+
+runtime.swap({"model": construct("kayden.openai")})
+runtime.swap({
+    "model": construct("kayden.llama_cpp"),
+    "budget": construct("kayden.local_context"),
+})
+```
+
+The Qt frontend exposes the same mechanism through its **Modules** dialog. It
+lists configured instances and installed packages. Changes are staged together,
+validated, activated at a safe boundary, and written back to `config.toml`.
+An active main-thread UI must detach before its own provider is replaced.
+
+A turn that is already running finishes with the exact module generation it began
+with. Later turns use the replacements. Failed preparation or compatibility checks
+leave the active modules unchanged. Memory-provided actions and continuous input
+workers are updated with their owners. The conversation workflow itself can be
+replaced when it has no pending input or capture work; the UI's runtime-owned
+connection continues routing through its new binding.
+
+The filesystem tool accepts relative paths beneath the directory where Kayden
+was launched and absolute paths beneath the user's home directory. Configure a
+different allowlist when needed:
+
+```toml
+[[modules]]
+package = "kayden.filesystem"
+[modules.options]
+roots = ["~/Projects", "~/Documents", "/tmp"]
+allow_hidden = false
+max_file_bytes = 262144
+```
+
+`KAYDEN_FILESYSTEM_ROOTS` provides the same allowlist as a platform-separated
+environment value; the older single `KAYDEN_FILESYSTEM_ROOT` remains supported.
+The module can list roots and directories, read files, search filenames and text,
+create or replace files, perform exact text edits, create directories, move paths,
+and delete paths. Reading, listing, and searching are allowed by default. Every
+filesystem mutation—creating, overwriting, editing, moving, or deleting—asks for
+permission by default. Exact `[permissions]` rules can make any operation always
+allow or deny.
+
+Paths are normalized before use, symlink escapes are rejected, configured roots
+cannot be moved or deleted, and hidden paths remain inaccessible unless
+`allow_hidden = true`. When using a cloud core, remember that file contents
+returned by the tool are sent to that model.
+
+## Writing a Module
+
+Module factories declare requirements, capability offers, optional contributions,
+and owned tasks. Category inheritance is not required. For example, a shared
+extension contract and its provider can look like:
+
+```python
+from typing import Protocol
+from kayden_runtime import Offer, Requirement, protocol, request
+
+@protocol(name="example.weather", version="1")
+class Weather(Protocol):
+    @request
+    def forecast(self, *, city: str) -> str: ...
+
+class Module:
+    def offers(self):
+        return (Offer(Weather, {"forecast": self.forecast}),)
+
+    def forecast(self, city):
+        return f"Forecast for {city}"
+
+class Consumer:
+    requirements = {"weather": Requirement(Weather)}
+
+    def attach(self, port):
+        self.port = port
+
+    def check_weather(self):
+        return self.port.call("weather", "forecast", city="London")
+```
+
+Providers/consumers may author equivalent declarations independently or optionally
+reuse definitions. No shared application classes or API libraries are required.
+Compatibility compares the complete normalized definition under an exact name
+and version, excluding explanatory prose. The neutral runtime has no assistant
+protocol catalogue. Register external factories in the `kayden.modules`
+Python package entrypoint group. Bundled factories use that same mechanism:
+their registrations are declared in `[project.entry-points."kayden.modules"]`
+in `packages/kayden/pyproject.toml`, without a hardcoded runtime catalogue. Reinstall the package
+after changing entry-point metadata (`python -m pip install -e ./packages/kayden` for development).
+
+Existing interface helpers are optional conveniences for the standard assistant
+contracts. A frontend can use one to receive the stable API and declare its
+conversation requirement and main-thread task:
+
+```python
+from kayden.modules.conversation.frontend import AssistantText, SubmitMessage
+from kayden.modules.conversation.components import FrontendInterface
+
+class Module(FrontendInterface):
+    frontend_api_version = 1
+
+    def run(self, api):
+        unsubscribe = api.subscribe(self.handle_event)
+        try:
+            # A UI action sends a typed command:
+            api.send(SubmitMessage("hello"))
+            self.run_platform_event_loop()
+        finally:
+            unsubscribe()
+
+    def handle_event(self, event):
+        if isinstance(event, AssistantText):
+            self.append_text(event.text)
+```
+
+A module may be one file, or a package whose `main.py` implements `Module` and
+whose `__init__.py` exports it. Supporting filenames are unrestricted. All built-in
+modules live directly under `packages/kayden/src/kayden/modules/`; there are no intermediate
+category folders. Configs use canonical names such as `kayden.chatgpt` and
+`kayden.continuity`; old category-qualified aliases are not supported.
+
+Modules can also expose optional controls without importing a frontend or
+expanding their category interface. The module owns the state and handler;
+frontends only render the descriptor and send its ID back through the API:
+
+```python
+from kayden_runtime import offer
+from kayden.modules.conversation.controls import ControlContribution
+from kayden.modules.conversation.protocols import Controls
+
+def offers(self):
+    return (offer(Controls, self),)
+
+def contributions(self):
+    return [ControlContribution(
+        id="input.example.mute",
+        label="Mute microphone",
+        kind="toggle",
+        value=self.muted,
+        invoke=self.set_muted,
+    ).registration()]
+```
+
+The runtime prefixes local control IDs with their configured instance ID and
+validates and routes them,
+refreshes their authoritative state after invocation, and removes displaced
+modules' controls during a hot swap. Built-in frontends can render `button` and
+`toggle` controls without knowing which module supplied them. This is the first
+typed contribution point; richer settings and panels can be added later without
+turning `FrontendInterface` into a list of every Kayden feature.
+
+## Standard Assistant Helpers
+
+These optional helpers declare the standard capabilities and supply default
+behavior. They live in `modules/conversation/components.py` as optional bundled
+application conveniences. Their DTOs remain local; public module boundaries
+exchange validated data. The host accepts plain modules without inheriting them.
+
+- `FrontendInterface` — owns the platform event loop and communicates only through typed `FrontendAPI` commands and events
+- `InputInterface` — optional streaming auxiliary input such as always-listening Whisper
+- `ManualInputInterface` — explicit start/finish/cancel capture that returns an editable frontend draft
+- `OutputInterface` — optional auxiliary output such as Sherpa-ONNX
+- `CoreInterface` — `stream(messages, tools=None, should_interrupt=None) -> Iterator[CoreEvent]`, `interrupt()`
+- `ContextPolicyInterface` — selects model-visible messages and owns token-budget/compaction policy, without owning storage
+- `MemoryInterface` — `append`, `recall`, `view`, recent history, race-safe compaction planning/commit, and reset; tools are contributions
+- `ToolInterface` — `schemas() -> list[dict]` returns function definitions; `execute(name, arguments) -> str` validates and runs a tool; optional `describe_activity(...)` supplies frontend-neutral status text
+- `ActionInterface` — `run(turn, runtime_port, should_interrupt=None) -> Iterator[ActionEvent]` defines how the model uses tools
+
+## Actions and Tools
+
+An action module is a strategy for using tools. It owns the inner model/tool loop: make one model request, execute requested tools through the tool service, return their results to the model, and continue until the model produces a final response. The built-in `native_action` strategy uses the core's native function-calling protocol.
+
+A tool module directly under `packages/kayden/src/kayden/modules/` can use `ToolInterface` to turn
+`schemas()` and `execute()` into tool contributions. Optional `describe_activity()`
+provides human-readable status text. Memory and other modules can contribute tools
+through the same mechanism. The ordinary tool-service module combines schemas,
+rejects ambiguous tool names, and routes invocation through the host permission
+broker. See `packages/kayden/src/kayden/modules/clock.py` for a minimal tool example.
+
+Kayden's default conversation workflow owns the outer conversation flow and processes
+turns on a worker so the frontend's event loop stays responsive. Frontends only
+collect user actions and render events. Cores perform one model request at a time
+and emit normalized events.
+The neutral host, resolver and Python protocol API live under
+`packages/runtime/src/kayden_runtime/`, an independently buildable distribution.
+`packages/kayden/src/kayden/application/host.py` retains the default application's presentation adapter;
+all bundled inter-module communication now uses validated Python data protocols.
+The old central contracts and generic runtime re-export paths have been removed.
+New modules use `kayden_runtime` and define their own vocabulary.
+The replaceable
+workflow lives under `packages/kayden/src/kayden/modules/conversation/`, and the tool
+service is `packages/kayden/src/kayden/modules/tools_service/main.py`. The local llama.cpp core can use
+the native strategy for text; native tool calling is not supported by that core.
+
+## Tests
+
+```bash
+python -m pip install -e ./packages/runtime
+python -m pip install -e "./packages/kayden[dev]"
+pytest
+```
+
+The suite makes no live model API requests.
+
+## Roadmap
+
+- [ ] Model warmup
+- [x] Context overflow prevention
+- [x] Interrupt mid-generation
+- [ ] Vision module
+- [x] Native tool-use strategy
