@@ -28,7 +28,7 @@ other model providers, and optional desktop and voice dependencies.
 - [Built-in modules](docs/guide.md#built-in-modules)
 - [Continuous memory](docs/guide.md#continuous-memory)
 - [Runtime module swapping](docs/guide.md#runtime-module-swapping)
-- [Writing a module](docs/guide.md#writing-a-module)
+- [Writing a module](docs/module-authoring.md)
 - [Runtime package](packages/runtime/README.md)
 - [Architecture and design](docs/designs/README.md)
 

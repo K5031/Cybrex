@@ -564,6 +564,10 @@ returned by the tool are sent to that model.
 
 ## Writing a Module
 
+For a complete walkthrough, glossary, and examples of requests, streams,
+events, contributions, lifecycle, and packaging, see the
+[module authoring guide](module-authoring.md).
+
 Module factories declare requirements, capability offers, optional contributions,
 and owned tasks. Category inheritance is not required. For example, a shared
 extension contract and its provider can look like:
@@ -678,7 +682,7 @@ exchange validated data. The host accepts plain modules without inheriting them.
 - `OutputInterface` — optional auxiliary output such as Sherpa-ONNX
 - `CoreInterface` — `stream(messages, tools=None, should_interrupt=None) -> Iterator[CoreEvent]`, `interrupt()`
 - `ContextPolicyInterface` — selects model-visible messages and owns token-budget/compaction policy, without owning storage
-- `MemoryInterface` — `append`, `recall`, `view`, recent history, race-safe compaction planning/commit, and reset; tools are contributions
+- `MemoryInterface` — `append`, `recall`, `view`, recent history, and race-safe compaction planning/commit; tools are contributions
 - `ToolInterface` — `schemas() -> list[dict]` returns function definitions; `execute(name, arguments) -> str` validates and runs a tool; optional `describe_activity(...)` supplies frontend-neutral status text
 - `ActionInterface` — `run(turn, runtime_port, should_interrupt=None) -> Iterator[ActionEvent]` defines how the model uses tools
 
