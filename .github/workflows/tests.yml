@@ -23,7 +23,7 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ./packages/runtime
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -e "./packages/kayden[dev]"
       - run: pytest
       - name: Verify the standalone runtime wheel
         run: |
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: src/kayden/modules/tauri/desktop
+        working-directory: packages/kayden/src/kayden/modules/tauri/desktop
 
     steps:
       - uses: actions/checkout@v4

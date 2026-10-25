@@ -7,7 +7,7 @@ from kayden_runtime import (BoundaryError, Cancelled, DataSubscription, Discover
                             Event, KaydenModule, Offer, Requirement, Task, protocol, request, stream)
 from helpers import ControlModule, ControlConsumer
 from kayden_runtime.composition import Composition
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 
 
 @protocol(name="example.weather", version="1")

@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from kayden.config import module_instance_id, normalize_module_entry, save_composition_selections, tomllib
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 from test_optional_instance_ids import factories
 
 
@@ -20,7 +20,7 @@ modules = [
 forecast = "forecast"
 ''')
     original = deepcopy(values)
-    with patch("kayden.runtime.configuration.packages", return_value=factories()):
+    with patch("kayden.application.configuration.packages", return_value=factories()):
         with Runtime.from_config(values) as host:
             assert set(host.modules) == {"example.client", "forecast"}
             assert host.communication.port("example.client").call("forecast", "forecast", city="London") == "London: snow"
@@ -35,7 +35,7 @@ forecast = "forecast"
     ["example.weather", {"package": "example.weather", "enabled": False}],
 ])
 def test_mixed_entry_collisions_fail_before_constructing_providers(entries):
-    with patch("kayden.runtime.configuration.construct") as construct:
+    with patch("kayden.application.configuration.construct") as construct:
         with pytest.raises(ValueError, match="unique"):
             Runtime.from_config({"modules": entries})
     construct.assert_not_called()
@@ -135,7 +135,7 @@ forecast = "example.weather"
 ''')
     catalog = factories()
     catalog["example.other-weather"].load = lambda: Provider
-    with patch("kayden.runtime.configuration.packages", return_value=catalog):
+    with patch("kayden.application.configuration.packages", return_value=catalog):
         with Runtime.from_config(tomllib.loads(path.read_text())) as host:
             host.manager.path = path
             host.manager.apply(host, {"example.weather": ["example.other-weather"], "other": []})

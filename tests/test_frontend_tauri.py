@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import re
@@ -15,11 +16,27 @@ from kayden.modules.tauri import Module as TauriFrontend
 
 
 class TauriFrontendTests(unittest.TestCase):
+    def test_configured_png_icons_use_rgba_encoding(self):
+        native = (
+            Path(__file__).resolve().parents[1]
+            / "packages/kayden/src/kayden/modules/tauri/desktop/src-tauri"
+        )
+        config = json.loads((native / "tauri.conf.json").read_text())
+        for icon in config["bundle"]["icon"]:
+            if not icon.endswith(".png"):
+                continue
+            with self.subTest(icon=icon):
+                # PNG IHDR: bit depth at byte 24, color type at byte 25.
+                header = (native / icon).read_bytes()[:33]
+                self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(header[12:16], b"IHDR")
+                self.assertEqual(header[24:26], b"\x08\x06", "Tauri requires 8-bit RGBA icons")
+
     @staticmethod
     def _style_rule(selector):
         stylesheet = (
             Path(__file__).resolve().parents[1]
-            / "src/kayden/modules/tauri/desktop/src/styles.css"
+            / "packages/kayden/src/kayden/modules/tauri/desktop/src/styles.css"
         ).read_text()
         match = re.search(rf"{re.escape(selector)}\s*\{{([^}}]+)\}}", stylesheet)
         if match is None:

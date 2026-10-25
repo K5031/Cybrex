@@ -2,17 +2,24 @@ import ast
 from pathlib import Path
 import unittest
 
-from kayden.runtime.catalog import BUILTINS
+from importlib.metadata import distribution
+from kayden.config import tomllib
 
-MODULES = Path(__file__).resolve().parents[1] / "src/kayden/modules"
+MODULES = Path(__file__).resolve().parents[1] / "packages/kayden/src/kayden/modules"
+DECLARED_MODULES = tomllib.loads((MODULES.parents[2] / "pyproject.toml").read_text())["project"]["entry-points"]["kayden.modules"]
 
 
 class ModuleLayoutTests(unittest.TestCase):
     def test_removed_architecture_has_no_parallel_runtime_exports(self):
         runtime = MODULES.parent / "runtime"
-        for name in ("registry.py", "communication.py", "tools.py", "application.py"):
+        for name in ("__init__.py", "registry.py", "communication.py", "tools.py", "application.py", "host.py", "configuration.py", "catalog.py"):
             self.assertFalse((runtime / name).exists(), name)
         self.assertFalse((MODULES / "conversation/bindings.py").exists())
+
+    def test_bundled_modules_are_registered_in_installed_distribution_metadata(self):
+        installed = {entry.name: entry.value for entry in distribution("kayden").entry_points
+                     if entry.group == "kayden.modules"}
+        self.assertEqual(installed, DECLARED_MODULES)
 
     def test_multifile_modules_have_an_explicit_main_entrypoint(self):
         module_directories = sorted(
@@ -40,7 +47,7 @@ class ModuleLayoutTests(unittest.TestCase):
                 self.assertIn('"Module"', package)
 
     def test_every_top_level_entry_is_a_module_not_a_category(self):
-        expected = {package.removeprefix("kayden.") for package in BUILTINS}
+        expected = {package.removeprefix("kayden.") for package in DECLARED_MODULES}
         actual = {
             path.stem if path.is_file() else path.name
             for path in MODULES.iterdir()
@@ -49,7 +56,7 @@ class ModuleLayoutTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         for name in expected:
             with self.subTest(module=name):
-                self.assertEqual(BUILTINS[f"kayden.{name}"], f"kayden.modules.{name}:Module")
+                self.assertEqual(DECLARED_MODULES[f"kayden.{name}"], f"kayden.modules.{name}:Module")
                 source = MODULES / f"{name}.py"
                 if source.is_file():
                     classes = {

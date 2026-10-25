@@ -339,7 +339,7 @@ class QtFrontendTests(unittest.TestCase):
     def test_module_owns_its_qml_and_metadata(self):
         module = (
             Path(__file__).resolve().parents[1]
-            / "src/kayden/modules/qt"
+            / "packages/kayden/src/kayden/modules/qt"
         )
 
         self.assertTrue((module / "view.qml").is_file())

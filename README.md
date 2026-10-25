@@ -19,11 +19,11 @@ cd Kayden
 python3 -m venv venv
 source venv/bin/activate
 python -m pip install -e ./packages/runtime
-python -m pip install -e ".[dev]"
+python -m pip install -e "./packages/kayden[dev]"
 ```
 
-The standalone runtime is a separate local project during this migration; install
-it first as shown above. Publishing a new application release also requires its
+The runtime and application are separate projects under `packages/`; install
+the runtime first as shown above. Publishing a new application release also requires its
 matching runtime release to be available. No protocol API packages are needed.
 
 If this checkout was installed before the distribution was renamed from `k`,
@@ -32,7 +32,7 @@ remove that stale editable installation once before reinstalling:
 ```bash
 python -m pip uninstall k
 python -m pip install -e ./packages/runtime
-python -m pip install -e ".[dev]"
+python -m pip install -e "./packages/kayden[dev]"
 ```
 
 The base installation supports the TUI, DeepSeek, OpenAI API, and ChatGPT plan
@@ -49,7 +49,7 @@ python -m pip install "kayden[all]"              # everything
 ```
 
 When working from a checkout, append the same extra to the editable install—for
-example, `python -m pip install -e ".[local,dev]"`.
+example, `python -m pip install -e "./packages/kayden[local,dev]"`.
 
 If you'll use a local core or memory module, drop the GGUF models you want into
 `models/` when running from a checkout. A regular installation uses
@@ -74,7 +74,7 @@ the official Continue with ChatGPT flow and uses an eligible Plus or Pro plan.
 ## Configuration
 
 The default configuration uses DeepSeek, the full-screen TUI, continuous local
-history, and the starter tool set. The [bundled configuration](src/kayden/resources/config.example.toml)
+history, and the starter tool set. The [bundled configuration](packages/kayden/src/kayden/resources/config.example.toml)
 contains the complete composition. List package names directly, or mix in inline
 tables for options, explicit IDs, or disabled instances. For example, two entries
 from the default:
@@ -233,7 +233,7 @@ To run the desktop client from a checkout, install Node.js, Rust, and
 then prepare the frontend once:
 
 ```bash
-cd src/kayden/modules/tauri/desktop
+cd packages/kayden/src/kayden/modules/tauri/desktop
 npm install
 cd ../../../../../..
 ```
@@ -424,7 +424,7 @@ workflow owns the turn worker. Embedded callers can prepare one or several
 replacement instances and publish them together:
 
 ```python
-from kayden.runtime.configuration import construct
+from kayden.application.configuration import construct
 
 runtime.swap({"model": construct("kayden.openai")})
 runtime.swap({
@@ -507,8 +507,10 @@ reuse definitions. No shared application classes or API libraries are required.
 Compatibility compares the complete normalized definition under an exact name
 and version, excluding explanatory prose. The neutral runtime has no assistant
 protocol catalogue. Register external factories in the `kayden.modules`
-Python package entrypoint group. Built-in factories are listed in
-`src/kayden/runtime/catalog.py`.
+Python package entrypoint group. Bundled factories use that same mechanism:
+their registrations are declared in `[project.entry-points."kayden.modules"]`
+in `packages/kayden/pyproject.toml`, without a hardcoded runtime catalogue. Reinstall the package
+after changing entry-point metadata (`python -m pip install -e ./packages/kayden` for development).
 
 Existing interface helpers are optional conveniences for the standard assistant
 contracts. A frontend can use one to receive the stable API and declare its
@@ -537,7 +539,7 @@ class Module(FrontendInterface):
 
 A module may be one file, or a package whose `main.py` implements `Module` and
 whose `__init__.py` exports it. Supporting filenames are unrestricted. All built-in
-modules live directly under `src/kayden/modules/`; there are no intermediate
+modules live directly under `packages/kayden/src/kayden/modules/`; there are no intermediate
 category folders. Configs use canonical names such as `kayden.chatgpt` and
 `kayden.continuity`; old category-qualified aliases are not supported.
 
@@ -592,12 +594,12 @@ exchange validated data. The host accepts plain modules without inheriting them.
 
 An action module is a strategy for using tools. It owns the inner model/tool loop: make one model request, execute requested tools through the tool service, return their results to the model, and continue until the model produces a final response. The built-in `native_action` strategy uses the core's native function-calling protocol.
 
-A tool module directly under `src/kayden/modules/` can use `ToolInterface` to turn
+A tool module directly under `packages/kayden/src/kayden/modules/` can use `ToolInterface` to turn
 `schemas()` and `execute()` into tool contributions. Optional `describe_activity()`
 provides human-readable status text. Memory and other modules can contribute tools
 through the same mechanism. The ordinary tool-service module combines schemas,
 rejects ambiguous tool names, and routes invocation through the host permission
-broker. See `src/kayden/modules/clock.py` for a minimal tool example.
+broker. See `packages/kayden/src/kayden/modules/clock.py` for a minimal tool example.
 
 Kayden's default conversation workflow owns the outer conversation flow and processes
 turns on a worker so the frontend's event loop stays responsive. Frontends only
@@ -605,20 +607,20 @@ collect user actions and render events. Cores perform one model request at a tim
 and emit normalized events.
 The neutral host, resolver and Python protocol API live under
 `packages/runtime/src/kayden_runtime/`, an independently buildable distribution.
-`src/kayden/runtime/host.py` retains the default application's presentation adapter;
+`packages/kayden/src/kayden/application/host.py` retains the default application's presentation adapter;
 all bundled inter-module communication now uses validated Python data protocols.
 The old central contracts and generic runtime re-export paths have been removed.
 New modules use `kayden_runtime` and define their own vocabulary.
 The replaceable
-workflow lives under `src/kayden/modules/conversation/`, and the tool
-service is `src/kayden/modules/tools_service/main.py`. The local llama.cpp core can use
+workflow lives under `packages/kayden/src/kayden/modules/conversation/`, and the tool
+service is `packages/kayden/src/kayden/modules/tools_service/main.py`. The local llama.cpp core can use
 the native strategy for text; native tool calling is not supported by that core.
 
 ## Tests
 
 ```bash
 python -m pip install -e ./packages/runtime
-python -m pip install -e ".[dev]"
+python -m pip install -e "./packages/kayden[dev]"
 pytest
 ```
 

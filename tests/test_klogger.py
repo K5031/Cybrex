@@ -1,7 +1,7 @@
 import logging
 import unittest
 
-from kayden.klogger import get_logger
+from kayden.support.logging import get_logger
 
 
 class LoggerTests(unittest.TestCase):

@@ -14,6 +14,15 @@ an ordinary module, and a custom composition can replace it or run without it.
 
 ## Module contract and layout
 
+The repository contains two independent distributions: runtime sources live in
+`packages/runtime/src/kayden_runtime/`, application sources in
+`packages/kayden/src/kayden/`. Each package has its own
+`pyproject.toml`, package README and licence. Shared integration tests, design
+documentation and `pytest.ini` remain at the repository root; that root is not
+another installable package. Install each local distribution explicitly.
+Source checkouts still resolve local GGUF models from repository-root `models/`;
+installed wheels retain the existing user-data model directory.
+
 A module declares requirements and returns capability offers, contributions,
 subscriptions, and owned tasks. A module may provide several capabilities.
 `KaydenModule` supplies optional defaults; inheritance is not required.
@@ -31,14 +40,25 @@ folders. Names distinguish implementations that would otherwise collide, such as
 Canonical package IDs follow these names (`kayden.chatgpt`, `kayden.continuity`,
 and so on). Configuration uses canonical IDs, not category-qualified aliases.
 
-Built-in packages are listed in `runtime/catalog.py`. Installed extensions may
-register factories through the `kayden.modules` Python package entrypoint group.
-Discovery lists entrypoints without importing every provider or installing
-anything automatically.
+Bundled and third-party modules register factories through the same
+`kayden.modules` Python package entry-point group. Bundled registrations belong
+to the application's distribution metadata in `packages/kayden/pyproject.toml`, not runtime
+source. Discovery reads installed entry points without importing providers or
+installing anything automatically. Duplicate package IDs reject discovery;
+there is no built-in fallback or priority. Raw source checkouts require an
+editable installation to publish their metadata.
 
 Helpers in `modules/conversation/components.py` remain optional application conveniences.
 They declare offers and requirements for built-ins and supply shared defaults;
 the generic host never tests module inheritance.
+
+Shared implementation utilities live in `kayden/support/`: `audio.py` contains
+audio-backend/device helpers and `logging.py` contains application logging setup.
+This is an optional application-side library, not a module category or runtime
+service. Its package initializer does not load utilities or optional backends;
+audio dependencies remain lazily imported when used. The standalone runtime
+does not depend on it. Configuration, protocols and module-specific helpers stay
+with their existing owners. The former root audio/logger import paths are removed.
 
 ## Composition and configuration
 
@@ -83,11 +103,16 @@ this format and must not be reset during conversion.
 
 `packages/runtime/src/kayden_runtime/host.py` owns neutral lifecycle and composition
 changes. Its `composition.py` owns resolution, owner-scoped ports, validated Python
-protocol routing, contributions and subscriptions. `src/kayden/runtime/host.py`
+protocol routing, contributions and subscriptions. `packages/kayden/src/kayden/application/host.py`
 subclasses that host for existing application connections and permission
 presentation. Application-specific configuration remains outside the standalone
 runtime. The [Python protocol migration](runtime-package-boundary.md) is complete:
 all bundled public surfaces exchange validated data on the same router.
+
+Application bootstrapping, configuration loading and presentation embedding live
+under `kayden/application/`. The former `kayden/runtime/` application folder and
+hardcoded catalogue are removed; the neutral runtime remains `kayden_runtime`.
+This is a naming/discovery cleanup, not another router or module category.
 
 The conversation workflow under `modules/conversation/` owns queuing,
 turn ordering, interruption, prompt assembly, transcript recording, compaction,

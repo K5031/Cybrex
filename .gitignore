@@ -81,10 +81,10 @@ docs/_build/
 # PyBuilder
 .pybuilder/
 target/
-src/kayden/modules/tauri/desktop/node_modules/
-src/kayden/modules/tauri/desktop/dist/
-src/kayden/modules/tauri/desktop/src-tauri/target/
-src/kayden/modules/tauri/desktop/src-tauri/gen/
+packages/kayden/src/kayden/modules/tauri/desktop/node_modules/
+packages/kayden/src/kayden/modules/tauri/desktop/dist/
+packages/kayden/src/kayden/modules/tauri/desktop/src-tauri/target/
+packages/kayden/src/kayden/modules/tauri/desktop/src-tauri/gen/
 
 # Jupyter Notebook
 .ipynb_checkpoints

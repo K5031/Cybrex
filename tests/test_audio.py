@@ -4,7 +4,7 @@ from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from kayden import audio
+from kayden.support import audio
 
 
 def _sounddevice(devices, default=(0, 0)):

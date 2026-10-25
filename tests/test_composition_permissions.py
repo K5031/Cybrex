@@ -9,7 +9,7 @@ from kayden.modules.conversation.components import ToolInterface
 from kayden_runtime import KaydenModule, Requirement
 from kayden.modules.tools_service import Module as Tools
 from kayden_runtime.permissions import OperationDefinition
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 
 
 def test_tool_contributions_use_the_host_broker():

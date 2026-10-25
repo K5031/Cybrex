@@ -7,7 +7,7 @@ import pytest
 from kayden.config import module_instance_id, save_composition_selections, tomllib
 from kayden.modules.conversation.controls import ControlContribution
 from kayden_runtime import KaydenModule
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 from test_composition import Consumer, Provider
 
 
@@ -22,7 +22,7 @@ def factories():
 def test_omitted_id_uses_exact_package_name_without_mutating_input():
     values = {"modules": [{"package": "example.weather"}]}
     original = deepcopy(values)
-    with patch("kayden.runtime.configuration.packages", return_value=factories()):
+    with patch("kayden.application.configuration.packages", return_value=factories()):
         with Runtime.from_config(values) as host:
             assert list(host.modules) == ["example.weather"]
             assert host.manager.records["example.weather"]["id"] == "example.weather"
@@ -36,7 +36,7 @@ def test_explicit_ids_support_multiple_instances_of_one_package():
         {"id": "smart", "package": "example.weather", "options": {"value": "snow"}},
         {"package": "example.client"},
     ], "bindings": {"example.client": {"forecast": "smart"}}}
-    with patch("kayden.runtime.configuration.packages", return_value=factories()):
+    with patch("kayden.application.configuration.packages", return_value=factories()):
         with Runtime.from_config(values) as host:
             assert host.communication.port("example.client").call("forecast", "forecast", city="London") == "London: snow"
             assert set(host.modules) == {"fast", "smart", "example.client"}
@@ -48,7 +48,7 @@ def test_explicit_ids_support_multiple_instances_of_one_package():
     [{"package": "example.weather"}, {"id": "example.weather", "package": "example.client"}],
 ])
 def test_effective_id_collisions_fail_before_constructing_any_module(entries):
-    with patch("kayden.runtime.configuration.construct") as construct:
+    with patch("kayden.application.configuration.construct") as construct:
         with pytest.raises(ValueError, match="unique.*explicit IDs"):
             Runtime.from_config({"modules": entries})
     construct.assert_not_called()
@@ -62,7 +62,7 @@ def test_invalid_explicit_ids_do_not_fall_back_to_package(invalid):
 
 def test_derived_ids_are_independent_of_order_and_stable_across_restarts():
     entries = [{"package": "example.weather"}, {"package": "example.client"}]
-    with patch("kayden.runtime.configuration.packages", return_value=factories()):
+    with patch("kayden.application.configuration.packages", return_value=factories()):
         for order in (entries, list(reversed(entries))):
             with Runtime.from_config({"modules": order}) as host:
                 assert set(host.modules) == {"example.weather", "example.client"}
@@ -92,7 +92,7 @@ def test_package_switch_pins_identity_and_preserves_bindings_after_restart(tmp_p
     path.write_text('[[modules]]\npackage = "example.weather"\n'
                     '[[modules]]\npackage = "example.client"\n'
                     '[bindings."example.client"]\nforecast = "example.weather"\n')
-    with patch("kayden.runtime.configuration.packages", return_value=factories()):
+    with patch("kayden.application.configuration.packages", return_value=factories()):
         with Runtime.from_config(tomllib.loads(path.read_text())) as host:
             host.manager.path = path
             host.manager.apply(host, {"example.weather": ["example.other-weather"]})
@@ -127,7 +127,7 @@ def test_contribution_addresses_stay_stable_after_saved_package_switch(tmp_path)
     entries = {name: SimpleNamespace(load=lambda: Controls) for name in ("example.audio", "example.audio-v2")}
     path = tmp_path / "config.toml"
     path.write_text('[[modules]]\npackage = "example.audio"\n')
-    with patch("kayden.runtime.configuration.packages", return_value=entries):
+    with patch("kayden.application.configuration.packages", return_value=entries):
         with Runtime.from_config(tomllib.loads(path.read_text())) as host:
             before = addresses(host)
             host.manager.path = path
@@ -150,7 +150,7 @@ def test_bundled_short_form_composition_runs_without_ids_or_bindings(tmp_path):
     from kayden.config import DEFAULT_CONFIG
     from kayden.modules.conversation.events import CoreTextDelta
     from kayden.modules.conversation.frontend import AssistantText
-    from kayden.runtime.configuration import construct
+    from kayden.application.configuration import construct
     from test_workflow_composition import Core, UI
 
     class TextCore(Core):
@@ -170,7 +170,7 @@ def test_bundled_short_form_composition_runs_without_ids_or_bindings(tmp_path):
             options = {"database_path": tmp_path / "memory.sqlite3"}
         return construct(package, options)
 
-    with patch("kayden.runtime.configuration.construct", side_effect=make):
+    with patch("kayden.application.configuration.construct", side_effect=make):
         with Runtime.from_config(values) as host:
             host.run()
             with host.communication.publication():

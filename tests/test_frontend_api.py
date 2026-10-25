@@ -9,7 +9,7 @@ from kayden.modules.conversation.frontend import (
 )
 from kayden_runtime import KaydenModule
 from kayden_runtime.permissions import InvocationContext, OperationDefinition, OperationPreview
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 
 
 class FrontendAPITests(unittest.TestCase):

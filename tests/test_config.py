@@ -8,7 +8,7 @@ import unittest
 
 class ConfigTests(unittest.TestCase):
     def test_console_command_is_named_kayden(self):
-        project_file = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        project_file = Path(__file__).resolve().parents[1] / "packages/kayden/pyproject.toml"
         project_text = project_file.read_text()
 
         self.assertIn('name = "kayden"', project_text)
@@ -16,7 +16,7 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn("py-modules", project_text)
 
     def test_import_has_no_filesystem_side_effect_and_load_creates_defaults(self):
-        source_dir = str(Path(__file__).resolve().parents[1] / "src")
+        source_dir = str(Path(__file__).resolve().parents[1] / "packages/kayden/src")
         with tempfile.TemporaryDirectory() as home:
             code = """
 from pathlib import Path
@@ -82,6 +82,12 @@ assert config.load_system_prompt().startswith('You are Kayden')
                 self.assertEqual(config.load_config()["assistant"]["name"], "Ahri")
                 self.assertEqual(config.load_system_prompt(), "custom system prompt")
             self.assertEqual(path.read_text(), original)
+
+    def test_source_checkout_keeps_models_at_repository_root(self):
+        from kayden import config
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(Path(config.PROJECT_ROOT), root)
+        self.assertEqual(Path(config.resolve_model_path("example.gguf")), root / "models/example.gguf")
 
 
 if __name__ == "__main__":

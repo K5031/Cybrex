@@ -13,7 +13,7 @@ from kayden.modules.cloud_context import Module as CloudContext
 from kayden.modules.continuity import Module as Continuity
 from kayden.modules.tools_service import Module as Tools
 from kayden.modules.conversation import Module as Conversation
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 
 
 class Core(CoreInterface):

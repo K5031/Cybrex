@@ -6,7 +6,7 @@ from dataclasses import asdict
 from kayden.modules.tools_service.protocols import ToolCatalog as TOOLS
 from kayden_runtime import KaydenModule, Requirement
 from kayden.modules.tools_service import Module as ToolService
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 from kayden.modules.conversation.events import ToolResult
 from kayden.modules.conversation.protocols import Controls
 from kayden_runtime import offer

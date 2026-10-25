@@ -4,7 +4,7 @@ from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall, Text
 from kayden.modules.conversation.components import CoreInterface, ToolInterface
 from kayden.modules.native_action import Module as NativeAction
 from kayden.modules.tools_service import Module as ToolService
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 
 
 class _EchoTool(ToolInterface):

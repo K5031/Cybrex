@@ -21,8 +21,8 @@ from kayden.modules.conversation.components import (
 from kayden_runtime import KaydenModule
 from kayden.modules.conversation import Module as Conversation
 from kayden.modules.tools_service import Module as ToolService
-from kayden.runtime.configuration import CompositionManager
-from kayden.runtime.host import Runtime
+from kayden.application.configuration import CompositionManager
+from kayden.application.host import Runtime
 
 
 class Core(CoreInterface):

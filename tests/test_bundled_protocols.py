@@ -14,7 +14,7 @@ from kayden.modules.cloud_context import Module as Context
 from kayden.modules.continuity import Module as Memory
 from kayden.modules.native_action import Module as Action
 from kayden.modules.tools_service import Module as Tools
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 from helpers import ControlModule, ControlConsumer, control_connection
 from protocol_fixtures.assistant_provider import EngineAgreement, Provider
 
@@ -106,8 +106,8 @@ def test_control_click_cannot_target_a_replacement_using_stale_display_address()
 def test_no_platform_application_catalogue_or_legacy_routing_paths_remain():
     root = Path(__file__).resolve().parents[1]
     for name in ("capabilities", "communication", "events", "interfaces", "contributions", "frontend_api", "module", "permissions"):
-        assert not (root / "src/kayden" / f"{name}.py").exists()
-    assert not (root / "src/kayden/runtime/composition.py").exists()
+        assert not (root / "packages/kayden/src/kayden" / f"{name}.py").exists()
+    assert not (root / "packages/kayden/src/kayden/runtime/composition.py").exists()
     for path in (root / "packages/runtime/src/kayden_runtime").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ImportFrom):

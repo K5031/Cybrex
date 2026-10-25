@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from kayden.config import save_composition_selections, tomllib
-from kayden.runtime.host import Runtime
+from kayden.application.host import Runtime
 from test_composition import Provider
 from test_composition import Consumer
 import pytest
@@ -14,7 +14,7 @@ def test_explicit_composition_loads_plain_extension_factory():
     values = {"modules": [{"id": "local-weather", "package": "example.weather",
                            "options": {"value": "snow"}}]}
     original = deepcopy(values)
-    with patch("kayden.runtime.configuration.packages", return_value={"example.weather": entry}):
+    with patch("kayden.application.configuration.packages", return_value={"example.weather": entry}):
         with Runtime.from_config(values) as runtime:
             assert list(runtime.modules) == ["local-weather"]
             assert runtime.modules["local-weather"].value == "snow"
@@ -32,7 +32,7 @@ def test_mixed_category_and_instance_configuration_is_rejected():
 
 
 def test_category_qualified_package_aliases_are_not_available():
-    from kayden.runtime.configuration import construct, packages
+    from kayden.application.configuration import construct, packages
     assert "kayden.core.deepseek" not in packages()
     with pytest.raises(ValueError, match="unknown installed module"):
         construct("kayden.core.deepseek")
@@ -50,7 +50,7 @@ def test_frontend_selection_replaces_provider_and_persists_canonical_package(tmp
     path = tmp_path / "config.toml"
     path.write_text('# keep me\n[[modules]]\nid = "service"\npackage = "example.old"\n'
                     '[[modules]]\nid = "client"\npackage = "example.client"\n')
-    with patch("kayden.runtime.configuration.packages", return_value=factories):
+    with patch("kayden.application.configuration.packages", return_value=factories):
         with Runtime.from_config(tomllib.loads(path.read_text())) as host:
             host.manager.path = path
             connection = host._open_connection(lambda command: None)
@@ -73,7 +73,7 @@ def test_failed_selection_preserves_active_provider_and_record():
     }
     values = {"modules": [{"id": "service", "package": "example.weather"},
                            {"id": "client", "package": "example.client"}]}
-    with patch("kayden.runtime.configuration.packages", return_value=factories):
+    with patch("kayden.application.configuration.packages", return_value=factories):
         with Runtime.from_config(values) as host:
             original = host.modules["service"]
             with pytest.raises(ValueError, match="requires example.weather"):

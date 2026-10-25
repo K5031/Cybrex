@@ -447,7 +447,7 @@ All four checkpoints below are implemented. Protocol names, factory IDs,
 configuration identities/bindings/options, credential locations and memory
 storage were preserved. No personal configuration or stored data was rewritten.
 The old central application contracts and generic runtime re-export files are
-removed. `src/kayden/runtime/host.py` is the application's presentation/configuration
+removed. `packages/kayden/src/kayden/application/host.py` is the application's presentation/configuration
 embedding of the neutral host, not another router or lifecycle engine.
 
 1. Add Python declaration normalization and name-conflict checks to existing

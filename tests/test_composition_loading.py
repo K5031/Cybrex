@@ -1,10 +1,10 @@
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
-from kayden.runtime.configuration import construct, packages
-from kayden.runtime.host import Runtime
+from kayden.application.configuration import construct, packages
+from kayden.application.host import Runtime
 from test_composition import Provider
 
 
@@ -16,7 +16,7 @@ def catalog(**factories):
 def test_passes_options_only_to_selected_factory():
     values = {"modules": [{"id": "weather", "package": "example.weather",
                            "options": {"value": "snow"}}]}
-    with patch("kayden.runtime.configuration.packages", return_value=catalog(**{"example.weather": Provider})):
+    with patch("kayden.application.configuration.packages", return_value=catalog(**{"example.weather": Provider})):
         with Runtime.from_config(values) as host:
             assert host.modules["weather"].value == "snow"
 
@@ -24,7 +24,7 @@ def test_passes_options_only_to_selected_factory():
 def test_disabled_instances_are_not_constructed():
     def fail():
         raise AssertionError("disabled module was constructed")
-    with patch("kayden.runtime.configuration.packages", return_value=catalog(**{"example.off": fail})):
+    with patch("kayden.application.configuration.packages", return_value=catalog(**{"example.off": fail})):
         with Runtime.from_config({"modules": [{"id": "off", "package": "example.off", "enabled": False}]}) as host:
             assert not host.modules
 
@@ -34,7 +34,7 @@ def test_partial_construction_is_cleaned_up():
     def fail():
         raise RuntimeError("failed constructor")
     factories = catalog(**{"example.first": lambda: first, "example.fail": fail})
-    with patch("kayden.runtime.configuration.packages", return_value=factories):
+    with patch("kayden.application.configuration.packages", return_value=factories):
         with pytest.raises(RuntimeError, match="failed constructor"):
             Runtime.from_config({"modules": [{"id": "one", "package": "example.first"},
                                             {"id": "two", "package": "example.fail"}]})
@@ -75,22 +75,46 @@ def test_rejects_invalid_permission_rules():
 
 
 def test_discovery_does_not_import_optional_providers():
-    with patch("kayden.runtime.configuration.importlib.import_module") as load:
-        assert "kayden.chatgpt" in packages()
+    load = Mock(side_effect=AssertionError("discovery must not import providers"))
+    entries = [SimpleNamespace(name=name, load=load)
+               for name in ("kayden.chatgpt", "example.optional")]
+    with patch("kayden.application.configuration.entry_points", return_value=entries) as discover:
+        assert packages() == {entry.name: entry for entry in entries}
+    discover.assert_called_once_with(group="kayden.modules")
     load.assert_not_called()
 
 
-def test_discovery_rejects_duplicate_package_ids():
-    with patch("kayden.runtime.configuration.entry_points", return_value=[SimpleNamespace(name="kayden.chatgpt")]):
+@pytest.mark.parametrize("name", ["kayden.chatgpt", "example.weather"])
+def test_discovery_rejects_duplicate_package_ids(name):
+    entries = [SimpleNamespace(name=name), SimpleNamespace(name=name)]
+    with patch("kayden.application.configuration.entry_points", return_value=entries):
         with pytest.raises(ValueError, match="duplicate module package"):
             packages()
 
 
 def test_missing_optional_dependency_has_actionable_error():
     error = ModuleNotFoundError("no sounddevice", name="sounddevice")
-    with patch("kayden.runtime.configuration.importlib.import_module", side_effect=error):
+    entry = SimpleNamespace(name="kayden.kokoro", load=Mock(side_effect=error))
+    with patch("kayden.application.configuration.entry_points", return_value=[entry]):
         with pytest.raises(ModuleNotFoundError, match="sounddevice.*optional dependency"):
             construct("kayden.kokoro")
+
+
+def test_discovery_has_no_hardcoded_builtin_fallback():
+    with patch("kayden.application.configuration.entry_points", return_value=[]):
+        assert packages() == {}
+        with pytest.raises(ValueError, match="unknown installed module"):
+            construct("kayden.chatgpt")
+
+
+@pytest.mark.parametrize("name", ["kayden.example", "thirdparty.example"])
+def test_bundled_and_third_party_names_follow_the_same_loading_path(name):
+    load = Mock(return_value=Provider)
+    entry = SimpleNamespace(name=name, load=load)
+    with patch("kayden.application.configuration.entry_points", return_value=[entry]):
+        with Runtime.from_config({"modules": [{"package": name, "options": {"value": "rain"}}]}) as host:
+            assert host.modules[name].value == "rain"
+    load.assert_called_once_with()
 
 
 @pytest.mark.parametrize("value", ["wrong", [None], [{"id": "x", "package": "kayden.clock", "options": "wrong"}]])
