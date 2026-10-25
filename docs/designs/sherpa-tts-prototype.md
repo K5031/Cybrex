@@ -123,9 +123,12 @@ of instantaneous native interruption. Preserve offline tests using fake engine /
 PortAudio callbacks, including interruption, full queues, stop-during-generation,
 import independence and existing runtime-mediated output interoperability.
 
-The `sherpa-tts` CI job installs binary optional dependencies on the default
-Python version (`.python-version`) and checks real upstream configuration types
-without weights or a device.
+The `sherpa-tts` CI job requires wheels for Sherpa-ONNX, NumPy and the bundled
+eSpeak loader on the default Python version (`.python-version`). Other
+dependencies may build from source: a blanket wheel-only rule rejects PyYAML
+on Python 3.15 before backend imports can run. No dependency versions or runtime
+validation are loosened. The job checks real upstream configuration types
+without weights or a device; source-build success still needs CI verification.
 The base test matrix uses fake backends and skips that native configuration test
 when Sherpa is not installed. This is deliberately not a listening benchmark.
 

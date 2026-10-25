@@ -45,9 +45,9 @@ jobs:
           python-version-file: .python-version
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ./packages/runtime
-      - name: Install optional backend from wheels
+      - name: Install optional backend (native speech packages from wheels)
         run: |
-          python -m pip install --only-binary=:all: -e "./packages/kayden[voice-output,dev]"
+          python -m pip install --only-binary=sherpa-onnx,numpy,espeakng-loader -e "./packages/kayden[voice-output,dev]"
       - name: Check real backend imports (no weights or audio device)
         run: python -c "import sherpa_onnx, numpy; from kayden.modules.sherpa_tts.phonemes import Phonemizer; Phonemizer()"
       - run: python -m pytest tests/test_output_sherpa.py tests/test_sherpa_models.py tests/test_sherpa_phonemes.py
