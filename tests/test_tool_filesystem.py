@@ -2,9 +2,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from kayden.modules.tools.filesystem import Module as FilesystemTool
-from kayden.permissions import InvocationContext, PermissionBroker
-from kayden.runtime.tools import ToolRuntime
+from kayden.modules.filesystem import Module as FilesystemTool
+from kayden_runtime.permissions import InvocationContext, PermissionBroker
+from helpers import tool_session
+from contextlib import ExitStack
 
 
 class FilesystemToolTests(unittest.TestCase):
@@ -82,20 +83,16 @@ class FilesystemToolTests(unittest.TestCase):
             self.assertFalse((root / "work").exists())
 
     def test_every_filesystem_mutation_asks_by_default(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             root = Path(directory)
             (root / "existing.txt").write_text("original")
             filesystem = FilesystemTool(root=root)
-            runtime = ToolRuntime([filesystem])
+            host, runtime = stack.enter_context(tool_session(filesystem))
             prompts = []
             broker = PermissionBroker(
                 ask=lambda request: prompts.append(request) or False
             )
-            runtime.bind_authorizer(lambda operation, arguments: broker.require(
-                operation,
-                arguments,
-                InvocationContext("model"),
-            ))
+            host.permissions = broker
 
             created_file = runtime.execute("write_text_file", {
                 "path": "note.txt",

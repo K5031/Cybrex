@@ -3,7 +3,7 @@ import struct
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.frontend_api import (
+from kayden.modules.conversation.frontend import (
     ControlsConfigured,
     FrontendAPI,
     IdentityConfigured,
@@ -11,10 +11,10 @@ from kayden.frontend_api import (
     ResolvePermission,
     SubmitMessage,
 )
-from kayden.interfaces import FrontendInterface
-from kayden.events import ToolResult
-from kayden.modules.frontend.qt import Module as QtFrontend
-from kayden.modules.frontend.qt.markdown import render_markdown
+from kayden.modules.conversation.components import FrontendInterface
+from kayden.modules.conversation.events import ToolResult
+from kayden.modules.qt import Module as QtFrontend
+from kayden.modules.qt.markdown import render_markdown
 
 
 class QtFrontendTests(unittest.TestCase):
@@ -38,7 +38,7 @@ class QtFrontendTests(unittest.TestCase):
         frontend = QtFrontend()
 
         with patch(
-            "kayden.modules.frontend.qt.backend.run_qt",
+            "kayden.modules.qt.backend.run_qt",
             side_effect=lambda active: active._submit("hello"),
         ):
             frontend.run(api)
@@ -339,7 +339,7 @@ class QtFrontendTests(unittest.TestCase):
     def test_module_owns_its_qml_and_metadata(self):
         module = (
             Path(__file__).resolve().parents[1]
-            / "src/kayden/modules/frontend/qt"
+            / "src/kayden/modules/qt"
         )
 
         self.assertTrue((module / "view.qml").is_file())
@@ -375,7 +375,7 @@ class QtFrontendTests(unittest.TestCase):
         self.assertIn("app.quit()", backend)
         self.assertIn("setWindowIcon", backend)
 
-        icon = module.parents[2] / "resources/icons/kayden.png"
+        icon = module.parents[1] / "resources/icons/kayden.png"
         contents = icon.read_bytes()
         self.assertEqual(contents[:8], b"\x89PNG\r\n\x1a\n")
         width, height = struct.unpack(">II", contents[16:24])

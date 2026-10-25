@@ -1,13 +1,13 @@
 import unittest
 
-from kayden.frontend_api import (
+from kayden.modules.conversation.frontend import (
     ControlsConfigured,
     FrontendAPI,
     InvokeControl,
     PermissionRequested,
 )
-from kayden.interfaces import FrontendInterface
-from kayden.modules.frontend.tui import Module as TuiFrontend
+from kayden.modules.conversation.components import FrontendInterface
+from kayden.modules.tui import Module as TuiFrontend
 
 
 class TuiFrontendTests(unittest.TestCase):

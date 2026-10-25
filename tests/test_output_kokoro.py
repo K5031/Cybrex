@@ -14,7 +14,7 @@ fake_sounddevice.OutputStream = Mock
 fake_kokoro = ModuleType("kokoro")
 fake_kokoro.KPipeline = Mock
 with patch.dict(sys.modules, {"sounddevice": fake_sounddevice, "kokoro": fake_kokoro}):
-    from kayden.modules.output import kokoro
+    from kayden.modules import kokoro
 
 
 def _output():

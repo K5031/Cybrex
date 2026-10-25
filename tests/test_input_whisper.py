@@ -25,7 +25,7 @@ with patch.dict(sys.modules, {
     "speech_recognition": fake_sr,
     "whisper": fake_whisper,
 }):
-    from kayden.modules.input import whisper as whisper_input
+    from kayden.modules import whisper as whisper_input
 
 
 def _input():
@@ -197,14 +197,14 @@ class WhisperInputTests(unittest.TestCase):
         module.buffer = b"partial"
 
         contribution = module.contributions()[0]
-        contribution.invoke(True)
+        contribution.handlers["invoke"](value=True)
         updated = module.contributions()[0]
 
         self.assertEqual(contribution.id, "input.whisper.mute")
-        self.assertEqual(contribution.placement, "composer")
-        self.assertFalse(contribution.value)
-        self.assertTrue(updated.value)
-        self.assertEqual(updated.label, "Unmute microphone")
+        self.assertEqual(contribution.data["placement"], "composer")
+        self.assertFalse(contribution.data["value"])
+        self.assertTrue(updated.data["value"])
+        self.assertEqual(updated.data["label"], "Unmute microphone")
         self.assertTrue(module.data_queue.empty())
         self.assertTrue(module.output_queue.empty())
         self.assertEqual(module.buffer, b"")

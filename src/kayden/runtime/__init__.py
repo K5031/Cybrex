@@ -1,1 +1,1 @@
-"""Kayden's fixed application execution machinery."""
+"""Capability composition, routing, and lifecycle management."""

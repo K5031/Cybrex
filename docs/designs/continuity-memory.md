@@ -28,7 +28,7 @@ older detail is relevant.
 
 ## Turn and compaction flow
 
-For an ordinary turn, the runtime reads the current memory view, applies the
+For an ordinary turn, the default workflow reads the current memory view, applies the
 context policy, injects the long-term memory into the system prompt, appends the
 new user message, runs the turn, and appends the assistant response.
 
@@ -46,7 +46,7 @@ It must return exactly three outputs:
 2. A replacement long-term memory document.
 3. A standalone historical summary of the new segment only.
 
-The runtime parses the structured response, validates all configured token
+The workflow parses the structured response, validates all configured token
 budgets, and retries once if parsing or size validation fails. A successful
 commit atomically replaces the two active documents, appends and indexes the
 historical summary, advances the checkpoint, and deletes the covered raw
@@ -97,7 +97,7 @@ there is no embedding or semantic retrieval yet.
 
 ## Explicit memory actions
 
-Continuity exposes runtime-borrowed tools:
+Continuity declares tools through the shared contribution registry:
 
 - `remember` appends a concise line immediately;
 - `forget_memory` removes one exact normalized line;

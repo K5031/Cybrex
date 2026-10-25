@@ -4,13 +4,13 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.events import CoreTextDelta
+from kayden.modules.conversation.events import CoreTextDelta
 
 
 fake_llama_cpp = ModuleType("llama_cpp")
 fake_llama_cpp.Llama = Mock
 with patch.dict(sys.modules, {"llama_cpp": fake_llama_cpp}):
-    from kayden.modules.core import llama_cpp
+    from kayden.modules import llama_cpp
 
 
 def _core(llm):

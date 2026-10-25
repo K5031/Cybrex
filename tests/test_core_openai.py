@@ -4,8 +4,8 @@ import unittest
 
 import requests
 
-from kayden.events import CoreTextDelta, CoreToolCall, CoreUsage
-from kayden.modules.core.openai import Module as OpenAICore
+from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall, CoreUsage
+from kayden.modules.openai import Module as OpenAICore
 
 
 def _event(delta=None, usage=None):

@@ -1,7 +1,7 @@
 import queue
 import unittest
 
-from kayden.modules.input.terminal import Module as TerminalInput
+from kayden.modules.terminal_input import Module as TerminalInput
 
 
 class TerminalInputTests(unittest.TestCase):

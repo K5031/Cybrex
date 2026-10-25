@@ -5,10 +5,20 @@ from any one source file. They describe the current implementation unless a
 section is explicitly marked **Proposed**.
 
 - [Runtime and modules](runtime-and-modules.md)
+- [Module communication architecture](module-communication.md)
+- [Capability composition design record](capability-composition.md)
 - [Frontend API and contributions](frontend-api-and-contributions.md)
 - [Continuity memory](continuity-memory.md)
 - [Permission broker](permission-broker.md)
+- [Runtime package and Python protocol boundary](runtime-package-boundary.md)
+
+The Python protocol boundary and bundled application migration are implemented.
+Its document records the supported profile, ownership and remaining limits.
 
 Before changing one of these systems, read its design document and update it as
 part of the same change. A significant proposed change should be reviewed before
 implementation.
+
+All designs, including unreleased proposals, belong in version control here.
+Mark proposals and historical design records clearly so they are not mistaken
+for descriptions of the current implementation.

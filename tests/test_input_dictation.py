@@ -3,10 +3,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from kayden.interfaces import ManualInputInterface
-from kayden.modules.input.dictation import Module
-from kayden.modules.input.dictation.capture import AudioCapture
-from kayden.modules.input.dictation.transcriber import FasterWhisperTranscriber
+from kayden.modules.conversation.components import ManualInputInterface
+from kayden.modules.dictation import Module
+from kayden.modules.dictation.capture import AudioCapture
+from kayden.modules.dictation.transcriber import FasterWhisperTranscriber
 
 
 def _pcm(value, seconds=0.5, sample_rate=16000):
@@ -99,7 +99,7 @@ class DictationTests(unittest.TestCase):
                 return "hello"
 
         with patch(
-            "kayden.modules.input.dictation.main.FasterWhisperTranscriber",
+            "kayden.modules.dictation.main.FasterWhisperTranscriber",
             Transcriber,
         ), patch.dict("os.environ", {}, clear=True):
             module = Module(capture=_Capture())
@@ -233,7 +233,7 @@ class DictationTests(unittest.TestCase):
         capture = AudioCapture(max_seconds=1)
 
         with patch.dict("sys.modules", {"pyaudio": fake_pyaudio}), patch(
-            "kayden.modules.input.dictation.capture.resolve_pyaudio_input_device",
+            "kayden.modules.dictation.capture.resolve_pyaudio_input_device",
             return_value=4,
         ):
             capture.start()

@@ -1,9 +1,10 @@
 import unittest
 
-from kayden.events import CoreTextDelta, CoreToolCall, TextDelta, ToolFinished, ToolStarted, TurnRequest
-from kayden.interfaces import ToolInterface
-from kayden.modules.action.native import Module as NativeAction
-from kayden.runtime.tools import ToolRuntime
+from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall, TextDelta, ToolFinished, ToolStarted, TurnRequest
+from kayden.modules.conversation.components import CoreInterface, ToolInterface
+from kayden.modules.native_action import Module as NativeAction
+from kayden.modules.tools_service import Module as ToolService
+from kayden.runtime.host import Runtime
 
 
 class _EchoTool(ToolInterface):
@@ -24,14 +25,20 @@ class _EchoTool(ToolInterface):
         return f"Echo {state}: {arguments.get('text', '')}".strip()
 
 
-class _ScriptedCore:
+class _ScriptedCore(CoreInterface):
     def __init__(self, *responses):
         self.responses = iter(responses)
         self.messages = []
         self.tools = []
         self.interrupted = False
 
-    def stream(self, messages, tools=None, should_interrupt=None):
+    def stream(
+        self,
+        messages,
+        tools=None,
+        should_interrupt=None,
+        max_output_tokens=None,
+    ):
         self.messages.append(list(messages))
         self.tools.append(tools)
         yield from next(self.responses)
@@ -47,6 +54,18 @@ def _turn():
     ])
 
 
+def _run(action, core, tools, should_interrupt=None):
+    with Runtime({
+        "action": action,
+        "core": core,
+        "tools": ToolService(),
+        **{f"provider-{index}": tool for index, tool in enumerate(tools)},
+    }) as host:
+        return list(action.run(
+            _turn(), host.communication.port("action"), should_interrupt=should_interrupt
+        ))
+
+
 class NativeActionTests(unittest.TestCase):
     def test_executes_tool_and_continues_model(self):
         core = _ScriptedCore(
@@ -55,7 +74,7 @@ class NativeActionTests(unittest.TestCase):
         )
         tool = _EchoTool()
 
-        events = list(NativeAction().run(core, _turn(), ToolRuntime([tool])))
+        events = _run(NativeAction(), core, [tool])
 
         self.assertEqual("".join(e.text for e in events if isinstance(e, TextDelta)), "hello")
         self.assertEqual(tool.calls, [("echo", {"text": "hello"})])
@@ -76,7 +95,7 @@ class NativeActionTests(unittest.TestCase):
         )
         tool = _EchoTool()
 
-        events = list(NativeAction().run(core, _turn(), ToolRuntime([tool])))
+        events = _run(NativeAction(), core, [tool])
 
         self.assertEqual(tool.calls, [])
         self.assertTrue(any(isinstance(e, ToolFinished) and e.result.is_error for e in events))
@@ -90,7 +109,7 @@ class NativeActionTests(unittest.TestCase):
         )
         tool = _EchoTool()
 
-        events = list(NativeAction().run(core, _turn(), ToolRuntime([tool])))
+        events = _run(NativeAction(), core, [tool])
 
         self.assertEqual(tool.calls, [("echo", {"text": "one"}), ("echo", {"text": "two"})])
         self.assertEqual([e.call_id for e in events if isinstance(e, ToolStarted)], ["call_1", "call_2"])
@@ -106,7 +125,7 @@ class NativeActionTests(unittest.TestCase):
         )
         tool = _EchoTool()
 
-        events = list(NativeAction(max_rounds=1).run(core, _turn(), ToolRuntime([tool])))
+        events = _run(NativeAction(max_rounds=1), core, [tool])
 
         self.assertEqual(tool.calls, [("echo", {"text": "one"})])
         self.assertEqual(len(core.messages), 2)
@@ -115,7 +134,12 @@ class NativeActionTests(unittest.TestCase):
     def test_interrupt_before_request_stops_the_core(self):
         core = _ScriptedCore([CoreTextDelta("should not appear")])
 
-        events = list(NativeAction().run(core, _turn(), ToolRuntime([]), should_interrupt=lambda: True))
+        events = _run(
+            NativeAction(),
+            core,
+            [],
+            should_interrupt=lambda: True,
+        )
 
         self.assertEqual(events, [])
         self.assertTrue(core.interrupted)
@@ -124,7 +148,7 @@ class NativeActionTests(unittest.TestCase):
     def test_empty_tool_runtime_does_not_advertise_tools(self):
         core = _ScriptedCore([CoreTextDelta("ok")])
 
-        events = list(NativeAction().run(core, _turn(), ToolRuntime([])))
+        events = _run(NativeAction(), core, [])
 
         self.assertEqual("".join(e.text for e in events if isinstance(e, TextDelta)), "ok")
         self.assertEqual(core.tools, [None])

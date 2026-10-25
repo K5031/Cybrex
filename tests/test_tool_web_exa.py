@@ -3,8 +3,8 @@ import unittest
 
 import requests
 
-from kayden.modules.tools.web_exa import Module as ExaTool
-from kayden.runtime.tools import ToolRuntime
+from kayden.modules.web_exa import Module as ExaTool
+from helpers import run_tool
 
 
 class _Response:
@@ -110,7 +110,7 @@ class ExaToolTests(unittest.TestCase):
                 )
             )
         )
-        provider_result = ToolRuntime([provider]).execute(
+        provider_result = run_tool(provider,
             "search_web", {"query": "news"}
         )
         self.assertTrue(provider_result.is_error)
@@ -118,13 +118,13 @@ class ExaToolTests(unittest.TestCase):
 
         http = ExaTool()
         http._session = _Session(_Response(status_code=429))
-        http_result = ToolRuntime([http]).execute("search_web", {"query": "news"})
+        http_result = run_tool(http, "search_web", {"query": "news"})
         self.assertTrue(http_result.is_error)
         self.assertIn("HTTP 429", http_result.content)
 
         connection = ExaTool()
         connection._session = _FailingSession(_Response())
-        connection_result = ToolRuntime([connection]).execute(
+        connection_result = run_tool(connection,
             "search_web", {"query": "news"}
         )
         self.assertTrue(connection_result.is_error)

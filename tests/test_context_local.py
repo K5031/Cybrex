@@ -3,13 +3,13 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.interfaces import MemoryView
+from kayden.modules.conversation.components import MemoryView
 
 
 fake_llama_cpp = ModuleType("llama_cpp")
 fake_llama_cpp.Llama = Mock
 with patch.dict(sys.modules, {"llama_cpp": fake_llama_cpp}):
-    from kayden.modules.context import local
+    from kayden.modules import local_context as local
 
 
 class LocalContextTests(unittest.TestCase):

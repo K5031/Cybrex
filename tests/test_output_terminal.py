@@ -2,8 +2,8 @@ import io
 import unittest
 from unittest.mock import patch
 
-from kayden.interfaces import OutputInterface
-from kayden.modules.output.terminal import Module as TerminalOutput
+from kayden.modules.conversation.components import OutputInterface
+from kayden.modules.terminal_output import Module as TerminalOutput
 
 
 class TerminalOutputTests(unittest.TestCase):

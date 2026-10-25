@@ -2,6 +2,8 @@
 
 Before implementing significant architectural changes or new features, create or update a design document under `docs/designs/`.
 
+Keep all design documents, including unreleased proposals, in version control under `docs/designs/`. Clearly distinguish proposals from implemented behavior. Once a change is implemented, update the relevant documents to reflect its actual behavior and limitations.
+
 Design documents should explain:
 
 - The purpose and intended behavior.

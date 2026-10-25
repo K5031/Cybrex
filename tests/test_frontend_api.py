@@ -1,172 +1,123 @@
 import threading
 import unittest
+from helpers import ControlModule, ControlConsumer, control_connection
 
-from kayden.contributions import ControlContribution
-from kayden.frontend_api import (
-    FrontendAPI,
-    InvokeControl,
-    PermissionRequested,
-    StatusChanged,
-    SubmitMessage,
+from kayden.modules.conversation.controls import ControlContribution
+from kayden.modules.conversation.frontend import (
+    ControlsConfigured, FrontendAPI, InvokeControl, PermissionRequested,
+    StatusChanged, SubmitMessage,
 )
-from kayden.permissions import (
-    InvocationContext,
-    OperationDefinition,
-    PermissionBroker,
-    OperationPreview,
-)
-from kayden.runtime.application import ApplicationRuntime
+from kayden_runtime import KaydenModule
+from kayden_runtime.permissions import InvocationContext, OperationDefinition, OperationPreview
+from kayden.runtime.host import Runtime
 
 
 class FrontendAPITests(unittest.TestCase):
     def test_replays_configuration_events_published_before_subscription(self):
-        commands = []
-        events = []
+        commands, events = [], []
         api = FrontendAPI(commands.append)
         api._publish(StatusChanged("Ready"))
-
         unsubscribe = api.subscribe(events.append)
         api.send(SubmitMessage("hello"))
         unsubscribe()
-
         self.assertEqual(events, [StatusChanged("Ready")])
         self.assertEqual(commands, [SubmitMessage("hello")])
 
     def test_module_control_is_routed_by_id_and_refreshed_from_owner(self):
         state = {"muted": False}
+        changed = threading.Event()
 
-        def set_muted(value):
-            state["muted"] = bool(value)
+        class Input(ControlModule):
 
-        class Input:
             def contributions(self):
+                def invoke(value):
+                    state["muted"] = value
+                    changed.set()
                 return [ControlContribution(
-                    id="input.test.mute",
-                    label="Mute",
-                    kind="toggle",
-                    value=state["muted"],
-                    invoke=set_muted,
-                )]
+                    id="input.test.mute", label="Mute", kind="toggle",
+                    value=state["muted"], invoke=invoke,
+                ).registration()]
 
-        modules = {"input": Input()}
-        registry = type("Registry", (), {
-            "has": lambda self, name: name in modules,
-            "get": lambda self, name: modules[name],
-        })()
-        runtime = ApplicationRuntime(registry)
-        events = []
-        frontend = type("Frontend", (), {"_publish": events.append})()
-
-        runtime._refresh_controls(frontend)
-        runtime._frontend = frontend
-        runtime.invoke_control("input.test.mute", True)
-
-        self.assertTrue(state["muted"])
-        self.assertEqual(events[0].controls[0]["id"], "input.test.mute")
-        self.assertFalse(events[0].controls[0]["value"])
-        self.assertTrue(events[1].controls[0]["value"])
+        with Runtime({"input": Input(), "control-client": ControlConsumer()}) as host:
+            connection = control_connection(host)
+            events = []
+            connection.subscribe(events.append)
+            host.refresh_contributions()
+            connection.send(InvokeControl("input/input.test.mute", True))
+            self.assertTrue(changed.wait(1))
+            with host.communication.publication():
+                controls = [event for event in events if isinstance(event, ControlsConfigured)]
+                self.assertEqual(controls[0].controls[0]["id"], "input/input.test.mute")
+                self.assertFalse(controls[0].controls[0]["value"])
+                self.assertTrue(controls[-1].controls[0]["value"])
 
     def test_control_contributions_require_namespaced_ids(self):
         with self.assertRaisesRegex(ValueError, "namespaced"):
-            ControlContribution(
-                id="mute",
-                label="Mute",
-                kind="toggle",
-                value=False,
-                invoke=lambda value: None,
-            )
+            ControlContribution("mute", "Mute", "toggle", lambda value: None, value=False)
 
     def test_invoke_control_is_a_typed_frontend_command(self):
         commands = []
         api = FrontendAPI(commands.append)
-        api.send(InvokeControl("input.test.mute", True))
-        self.assertEqual(
-            commands,
-            [InvokeControl("input.test.mute", True)],
-        )
+        api.send(InvokeControl("input/input.test.mute", True))
+        self.assertEqual(commands, [InvokeControl("input/input.test.mute", True)])
 
     def test_sensitive_control_is_authorized_before_its_handler_runs(self):
         called = []
 
-        class Input:
+        class Input(ControlModule):
+
             def contributions(self):
                 return [ControlContribution(
-                    id="input.test.erase",
-                    label="Erase",
-                    kind="button",
+                    id="input.test.erase", label="Erase", kind="button",
                     invoke=lambda value: called.append(value),
                     operation=OperationDefinition(
-                        "input.test.erase",
-                        "Erase input data",
-                        default_decision="deny",
+                        "input.test.erase", "Erase input data", default_decision="deny",
                     ),
-                )]
+                ).registration()]
 
-        modules = {"input": Input()}
-        registry = type("Registry", (), {
-            "has": lambda self, name: name in modules,
-            "get": lambda self, name: modules[name],
-        })()
-        runtime = ApplicationRuntime(registry)
-        runtime.permissions = PermissionBroker()
-        runtime._refresh_controls()
+        with Runtime({"input": Input(), "control-client": ControlConsumer()}) as host:
+            connection = control_connection(host)
+            events, denied = [], threading.Event()
 
-        with self.assertRaisesRegex(PermissionError, "input.test.erase"):
-            runtime.invoke_control("input.test.erase")
-
+            def receive(event):
+                events.append(event)
+                if isinstance(event, StatusChanged):
+                    denied.set()
+            connection.subscribe(receive)
+            connection.send(InvokeControl("input/input.test.erase"))
+            self.assertTrue(denied.wait(1))
+            self.assertIn("permission denied", events[-1].text)
         self.assertEqual(called, [])
 
     def test_permission_request_round_trips_through_frontend_api(self):
-        modules = {}
-        registry = type("Registry", (), {
-            "has": lambda self, name: name in modules,
-            "get": lambda self, name: modules[name],
-        })()
-        runtime = ApplicationRuntime(registry)
-        received = []
-        published = threading.Event()
-
-        class Frontend:
-            def _publish(self, event):
-                received.append(event)
-                published.set()
-
-        runtime._frontend = Frontend()
         operation = OperationDefinition(
-            "tool.test.confirm",
-            "Confirm test",
-            effects=frozenset({"test.write"}),
+            "tool.test.confirm", "Confirm test", effects=frozenset({"test.write"}),
             default_decision="ask",
-            preview=OperationPreview(
-                kind="diff",
-                title="Proposed changes",
-                content="-old\n+new",
-            ),
+            preview=OperationPreview(kind="diff", title="Proposed changes", content="-old\n+new"),
         )
-        completed = []
+        with Runtime({}) as host:
+            connection = host._open_connection(lambda command: None)
+            received, completed = [], []
+            published = threading.Event()
 
-        def authorize():
-            completed.append(runtime.permissions.authorize(
-                operation,
-                {"target": "one"},
-                InvocationContext("model"),
+            def receive(event):
+                if isinstance(event, PermissionRequested):
+                    received.append(event)
+                    published.set()
+            connection.subscribe(receive)
+            thread = threading.Thread(target=lambda: completed.append(
+                host.permissions.authorize(operation, {"target": "one"}, InvocationContext("model"))
             ))
-
-        thread = threading.Thread(target=authorize)
-        thread.start()
-        self.assertTrue(published.wait(timeout=1))
-        request = received[0]
-        self.assertIsInstance(request, PermissionRequested)
-        self.assertEqual(request.arguments, {"target": "one"})
-        self.assertEqual(request.origin, "model")
-        self.assertEqual(request.preview_kind, "diff")
-        self.assertEqual(request.preview_content, "-old\n+new")
-
-        runtime.resolve_permission(request.request_id, True)
-        thread.join(timeout=1)
-
-        self.assertEqual(completed, [True])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            thread.start()
+            try:
+                self.assertTrue(published.wait(1))
+                request = received[0]
+                self.assertEqual(request.arguments, {"target": "one"})
+                self.assertEqual(request.origin, "model")
+                self.assertEqual(request.preview_kind, "diff")
+                self.assertEqual(request.preview_content, "-old\n+new")
+                host.resolve_permission(request.request_id, True)
+            finally:
+                thread.join(1)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(completed, [True])

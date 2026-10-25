@@ -3,8 +3,8 @@ from unittest.mock import patch
 
 import requests
 
-from kayden.modules.tools.web_fetch import Module as WebFetchTool
-from kayden.runtime.tools import ToolRuntime
+from kayden.modules.web_fetch import Module as WebFetchTool
+from helpers import run_tool
 
 
 class _WebResponse:
@@ -69,7 +69,7 @@ class WebFetchToolTests(unittest.TestCase):
         web = WebFetchTool()
         web._session = _WebSession(response)
         with patch(
-            "kayden.modules.tools.web_fetch.socket.getaddrinfo",
+            "kayden.modules.web_fetch.socket.getaddrinfo",
             return_value=[(None, None, None, None, ("93.184.216.34", 443))],
         ):
             result = web.execute(
@@ -86,10 +86,10 @@ class WebFetchToolTests(unittest.TestCase):
         web._session = _WebSession(response)
         with (
             patch(
-                "kayden.modules.tools.web_fetch.socket.getaddrinfo",
+                "kayden.modules.web_fetch.socket.getaddrinfo",
                 return_value=[(None, None, None, None, ("93.184.216.34", 443))],
             ),
-            patch("kayden.modules.tools.web_fetch.MAX_DOWNLOAD_BYTES", 25),
+            patch("kayden.modules.web_fetch.MAX_DOWNLOAD_BYTES", 25),
         ):
             result = web.execute(
                 "fetch_webpage", {"url": "https://example.com/large"}
@@ -101,13 +101,12 @@ class WebFetchToolTests(unittest.TestCase):
         reader_response = _WebResponse(status_code=502)
         web = WebFetchTool()
         web._session = _WebSession([direct_response, reader_response])
-        runtime = ToolRuntime([web])
         with patch(
-            "kayden.modules.tools.web_fetch.socket.getaddrinfo",
+            "kayden.modules.web_fetch.socket.getaddrinfo",
             return_value=[(None, None, None, None, ("93.184.216.34", 443))],
         ):
-            result = runtime.execute(
-                "fetch_webpage", {"url": "https://example.com/blocked"}
+            result = run_tool(
+                web, "fetch_webpage", {"url": "https://example.com/blocked"}
             )
         self.assertTrue(result.is_error)
         self.assertIn("HTTP 403", result.content)
@@ -122,7 +121,7 @@ class WebFetchToolTests(unittest.TestCase):
         session = _WebSession([direct_response, reader_response])
         web._session = session
         with patch(
-            "kayden.modules.tools.web_fetch.socket.getaddrinfo",
+            "kayden.modules.web_fetch.socket.getaddrinfo",
             return_value=[(None, None, None, None, ("93.184.216.34", 443))],
         ):
             result = web.execute(
@@ -147,7 +146,7 @@ class WebFetchToolTests(unittest.TestCase):
         web = WebFetchTool()
         web._session = _WebSession([direct_response, reader_response])
         with patch(
-            "kayden.modules.tools.web_fetch.socket.getaddrinfo",
+            "kayden.modules.web_fetch.socket.getaddrinfo",
             return_value=[(None, None, None, None, ("93.184.216.34", 443))],
         ):
             result = web.execute(

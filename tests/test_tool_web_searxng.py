@@ -3,8 +3,8 @@ import unittest
 
 import requests
 
-from kayden.modules.tools.web_searxng import Module as SearXNGTool
-from kayden.runtime.tools import ToolRuntime
+from kayden.modules.web_searxng import Module as SearXNGTool
+from helpers import run_tool
 
 
 class _Response:
@@ -102,20 +102,20 @@ class SearXNGToolTests(unittest.TestCase):
     def test_explains_when_json_format_is_disabled(self):
         searxng = SearXNGTool(base_url="https://search.example")
         searxng._session = _Session(_Response("<html>not json</html>"))
-        result = ToolRuntime([searxng]).execute("search_web", {"query": "news"})
+        result = run_tool(searxng, "search_web", {"query": "news"})
         self.assertTrue(result.is_error)
         self.assertIn("JSON format may be disabled", result.content)
 
     def test_http_and_empty_result_errors_are_concise(self):
         http = SearXNGTool(base_url="https://search.example")
         http._session = _Session(_Response(status_code=403))
-        http_result = ToolRuntime([http]).execute("search_web", {"query": "news"})
+        http_result = run_tool(http, "search_web", {"query": "news"})
         self.assertTrue(http_result.is_error)
         self.assertIn("HTTP 403", http_result.content)
 
         empty = SearXNGTool(base_url="https://search.example")
         empty._session = _Session(_Response('{"results": []}'))
-        empty_result = ToolRuntime([empty]).execute(
+        empty_result = run_tool(empty,
             "search_web", {"query": "news"}
         )
         self.assertTrue(empty_result.is_error)
@@ -123,7 +123,7 @@ class SearXNGToolTests(unittest.TestCase):
 
         connection = SearXNGTool(base_url="https://search.example")
         connection._session = _FailingSession(_Response())
-        connection_result = ToolRuntime([connection]).execute(
+        connection_result = run_tool(connection,
             "search_web", {"query": "news"}
         )
         self.assertTrue(connection_result.is_error)

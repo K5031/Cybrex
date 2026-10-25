@@ -22,14 +22,19 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ./packages/runtime
       - run: python -m pip install -e ".[dev]"
       - run: pytest
+      - name: Verify the standalone runtime wheel
+        run: |
+          python -m build --no-isolation --wheel --outdir /tmp/kayden-runtime-wheels packages/runtime
+          python scripts/check_runtime_wheel.py /tmp/kayden-runtime-wheels/kayden_runtime-0.1.0-py3-none-any.whl
 
   desktop:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: src/kayden/modules/frontend/tauri/desktop
+        working-directory: src/kayden/modules/tauri/desktop
 
     steps:
       - uses: actions/checkout@v4

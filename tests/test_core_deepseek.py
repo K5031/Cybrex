@@ -4,8 +4,8 @@ import unittest
 
 import requests
 
-from kayden.events import CoreReasoningDelta, CoreTextDelta, CoreToolCall, CoreUsage
-from kayden.modules.core.deepseek import Module as DeepSeekCore
+from kayden.modules.conversation.events import CoreReasoningDelta, CoreTextDelta, CoreToolCall, CoreUsage
+from kayden.modules.deepseek import Module as DeepSeekCore
 
 
 def _event(delta=None, usage=None):

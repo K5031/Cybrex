@@ -10,16 +10,16 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
-from kayden.events import CoreTextDelta, CoreToolCall, CoreUsage
-from kayden.modules.core.chatgpt.auth import (
+from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall, CoreUsage
+from kayden.modules.chatgpt.auth import (
     AUTH_ISSUER,
     REQUIRED_SCOPE,
     RESOURCE,
     ChatGPTAuth,
     ChatGPTAuthError,
 )
-from kayden.modules.core.chatgpt import Module as ChatGPTCore
-from kayden.modules.core.chatgpt.credentials import CredentialStore
+from kayden.modules.chatgpt import Module as ChatGPTCore
+from kayden.modules.chatgpt.credentials import CredentialStore
 
 
 DISCOVERY = {

@@ -1,6 +1,6 @@
 import unittest
 
-from kayden.modules.tools.calculator import Module as CalculatorTool
+from kayden.modules.calculator import Module as CalculatorTool
 
 
 class CalculatorToolTests(unittest.TestCase):

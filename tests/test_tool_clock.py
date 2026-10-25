@@ -1,7 +1,7 @@
 from datetime import datetime
 import unittest
 
-from kayden.modules.tools.clock import Module as ClockTool
+from kayden.modules.clock import Module as ClockTool
 
 
 class ClockToolTests(unittest.TestCase):

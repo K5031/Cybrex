@@ -4,14 +4,14 @@ import re
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.interfaces import FrontendInterface
-from kayden.frontend_api import (
+from kayden.modules.conversation.components import FrontendInterface
+from kayden.modules.conversation.frontend import (
     FrontendAPI,
     InvokeControl,
     PermissionRequested,
     ResolvePermission,
 )
-from kayden.modules.frontend.tauri import Module as TauriFrontend
+from kayden.modules.tauri import Module as TauriFrontend
 
 
 class TauriFrontendTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class TauriFrontendTests(unittest.TestCase):
     def _style_rule(selector):
         stylesheet = (
             Path(__file__).resolve().parents[1]
-            / "src/kayden/modules/frontend/tauri/desktop/src/styles.css"
+            / "src/kayden/modules/tauri/desktop/src/styles.css"
         ).read_text()
         match = re.search(rf"{re.escape(selector)}\s*\{{([^}}]+)\}}", stylesheet)
         if match is None:
@@ -183,7 +183,7 @@ class TauriFrontendTests(unittest.TestCase):
         frontend._desktop._on_submit = submitted.append
         frontend._desktop._on_interrupt = lambda: interrupted.append(True)
         with patch(
-            "kayden.modules.frontend.tauri.bridge._BridgeServer"
+            "kayden.modules.tauri.bridge._BridgeServer"
         ) as server_factory:
             server_factory.return_value.server_address = ("127.0.0.1", 43120)
             frontend._start_server()

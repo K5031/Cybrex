@@ -26,12 +26,16 @@ config_dir = Path.home() / '.config' / 'kayden'
 assert not config_dir.exists()
 values = config.load_config()
 assert 'controller' not in values
-assert values['frontend'] == 'tui'
-assert 'input' not in values
-assert 'output' not in values
-assert values['memory'] == 'continuity'
-assert values['action'] == 'native'
-assert values['tools'] == ['clock', 'calculator', 'filesystem', 'web_fetch', 'web_exa']
+entries = [config.normalize_module_entry(entry) for entry in values['modules']]
+packages = {config.module_instance_id(entry): entry['package'] for entry in entries}
+assert packages['kayden.tui'] == 'kayden.tui'
+assert packages['kayden.conversation'] == 'kayden.conversation'
+assert packages['kayden.continuity'] == 'kayden.continuity'
+assert packages['kayden.native_action'] == 'kayden.native_action'
+assert packages['kayden.tools_service'] == 'kayden.tools_service'
+assert 'kayden.dictation' not in packages
+assert 'kayden.kokoro' not in packages
+assert all('id' not in entry for entry in entries)
 assert values['assistant']['name'] == 'Kayden'
 assert (config_dir / 'config.toml').is_file()
 assert (config_dir / 'system_prompt.txt').is_file()
@@ -50,121 +54,34 @@ assert config.load_system_prompt().startswith('You are Kayden')
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_old_terminal_config_is_normalized_to_tui_frontend(self):
-        from kayden.config import _normalize_legacy_frontend
-
-        values = _normalize_legacy_frontend({
-            "controller": "cloud",
-            "input": "terminal",
-            "output": ["terminal", "kokoro"],
-            "core": "deepseek",
-        })
-
-        self.assertEqual(values, {
-            "frontend": "tui",
-            "output": ["kokoro"],
-            "core": "deepseek",
-        })
-
-        already_migrated = _normalize_legacy_frontend({
-            "controller": "cloud",
-            "frontend": "gui",
-            "input": "terminal",
-            "output": "terminal",
-        })
-        self.assertEqual(already_migrated, {
-            "frontend": "tauri",
-            "settings": {
-                "frontend": {"tauri": {"mode": "gui"}},
-            },
-        })
-
-    def test_legacy_web_tool_is_split_into_fetch_and_search_modules(self):
-        from kayden.config import _normalize_legacy_frontend
-
-        values = _normalize_legacy_frontend({
-            "tools": ["clock", "web"],
-        })
-        self.assertEqual(values["tools"], ["clock", "web_fetch", "web_exa"])
-
-        searxng = _normalize_legacy_frontend({
-            "tools": ["web", "web_searxng"],
-        })
-        self.assertEqual(searxng["tools"], ["web_fetch", "web_searxng"])
-
-    def test_legacy_config_directory_is_migrated(self):
-        source_dir = str(Path(__file__).resolve().parents[1] / "src")
-        with tempfile.TemporaryDirectory() as home:
-            legacy_dir = Path(home) / ".config" / "k"
-            legacy_dir.mkdir(parents=True)
-            (legacy_dir / "config.toml").write_text(
-                'controller = "legacy"\nfrontend = "gui"\n'
-            )
-            (legacy_dir / "system_prompt.txt").write_text("custom prompt")
-            code = """
-from pathlib import Path
-from kayden import config
-
-legacy_dir = Path.home() / '.config' / 'k'
-config_dir = Path.home() / '.config' / 'kayden'
-values = config.load_config()
-assert 'controller' not in values
-assert values['frontend'] == 'tauri'
-assert values['settings']['frontend']['tauri']['mode'] == 'gui'
-assert config.load_system_prompt() == 'custom prompt'
-assert not legacy_dir.exists()
-assert config_dir.is_dir()
-"""
-            env = os.environ.copy()
-            env["HOME"] = home
-            env.pop("XDG_CONFIG_HOME", None)
-            env["PYTHONPATH"] = source_dir
-            result = subprocess.run(
-                [sys.executable, "-c", code],
-                cwd="/tmp",
-                env=env,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_module_selections_are_saved_without_rewriting_settings(self):
+    def test_loading_does_not_silently_normalize_or_rewrite_existing_config(self):
         from kayden import config
+        from unittest.mock import patch
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.toml"
-            path.write_text(
-                'frontend = "qt"\n'
-                'core = "chatgpt"\n'
-                'output = "kokoro"\n'
-                'tools = [\n'
-                '    "clock",\n'
-                ']\n\n'
-                '[assistant]\n'
-                'name = "Ahri"\n\n'
-                '[settings.core.openai]\n'
-                'model = "gpt-6-luna"\n'
-            )
+            original = '# custom note\nfrontend = "qt"\ncore = "chatgpt"\n'
+            path.write_text(original)
+            with patch.object(config, "CONFIG_DIR", directory), patch.object(config, "CONFIG_PATH", str(path)), \
+                 patch.object(config, "SYSTEM_PROMPT_PATH", str(Path(directory) / "prompt.txt")):
+                values = config.load_config()
+            self.assertEqual(values, {"frontend": "qt", "core": "chatgpt"})
+            self.assertEqual(path.read_text(), original)
 
-            config.save_module_selections({
-                "core": "openai",
-                "output": None,
-                "tools": ["clock", "calculator"],
-            }, path=path)
+    def test_existing_instance_config_and_system_prompt_are_preserved(self):
+        from kayden import config
+        from unittest.mock import patch
 
-            text = path.read_text()
-            with path.open("rb") as config_file:
-                values = config.tomllib.load(config_file)
-            self.assertEqual(values["core"], "openai")
-            self.assertNotIn("output", values)
-            self.assertEqual(values["tools"], ["clock", "calculator"])
-            self.assertEqual(values["assistant"]["name"], "Ahri")
-            self.assertIn('[settings.core.openai]', text)
-            self.assertIn('model = "gpt-6-luna"', text)
-
-            config.save_module_selections({"tools": []}, path=path)
-            with path.open("rb") as config_file:
-                self.assertEqual(config.tomllib.load(config_file)["tools"], [])
+        with tempfile.TemporaryDirectory() as directory:
+            path, prompt = Path(directory) / "config.toml", Path(directory) / "prompt.txt"
+            original = '# keep note\nmodules = []\n[assistant]\nname = "Ahri"\n'
+            path.write_text(original)
+            prompt.write_text("custom system prompt")
+            with patch.object(config, "CONFIG_DIR", directory), patch.object(config, "CONFIG_PATH", str(path)), \
+                 patch.object(config, "SYSTEM_PROMPT_PATH", str(prompt)):
+                self.assertEqual(config.load_config()["assistant"]["name"], "Ahri")
+                self.assertEqual(config.load_system_prompt(), "custom system prompt")
+            self.assertEqual(path.read_text(), original)
 
 
 if __name__ == "__main__":

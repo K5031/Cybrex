@@ -1,7 +1,7 @@
 import unittest
 
-from kayden.interfaces import MemoryView
-from kayden.modules.context.cloud import Module as CloudContext
+from kayden.modules.conversation.components import MemoryView
+from kayden.modules.cloud_context import Module as CloudContext
 
 
 class CloudContextTests(unittest.TestCase):

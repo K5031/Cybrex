@@ -1,12 +1,28 @@
-frontend = "tui"
-# Optional voice modules (install the matching extras before enabling):
-# input = "dictation"  # push-to-talk, or "whisper" for always-listening
-# output = "kokoro"
-core = "deepseek"
-context = "cloud"
-memory = "continuity"
-action = "native"
-tools = ["clock", "calculator", "filesystem", "web_fetch", "web_exa"]
+# Package names are shorthand for { package = "..." }; both forms may be mixed.
+# IDs default to the package name. Set id only to name an instance explicitly.
+modules = [
+    "kayden.tui",
+    "kayden.conversation",
+    "kayden.deepseek",
+    "kayden.cloud_context",
+    "kayden.continuity",
+    "kayden.native_action",
+    "kayden.tools_service",
+    "kayden.clock",
+    "kayden.calculator",
+    "kayden.filesystem",
+    # To configure filesystem access, replace its string above with:
+    # { package = "kayden.filesystem", options = { roots = ["~/Projects", "/tmp"], allow_hidden = false, max_file_bytes = 262144 } },
+    "kayden.web_fetch",
+    "kayden.web_exa",
+
+    # Optional voice modules (install the matching extras before enabling):
+    # "kayden.dictation",  # or kayden.whisper for always-listening
+    # "kayden.kokoro",
+]
+
+# With multiple matching providers, give them IDs and select through bindings.
+# See README.md for explicit IDs and quoted package-name binding keys.
 
 [assistant]
 name = "Kayden"
@@ -14,8 +30,3 @@ name = "Kayden"
 [permissions]
 # Exact operation overrides: "allow", "ask", or "deny".
 # "tool.forget_memory" = "ask"
-
-[settings.tools.filesystem]
-# roots = ["~/Projects", "~/Documents", "/tmp"]
-# allow_hidden = false
-# max_file_bytes = 262144

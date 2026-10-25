@@ -2,10 +2,11 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from types import SimpleNamespace
 
-from kayden.interfaces import ConsolidationResult
-from kayden.modules.memory.continuity import ContinuityStore
-from kayden.modules.memory.continuity import Module as ContinuityMemory
+from kayden.modules.conversation.components import ConsolidationResult
+from kayden.modules.continuity import ContinuityStore
+from kayden.modules.continuity import Module as ContinuityMemory
 from memory_contract import MemoryContractTests
 
 
@@ -15,6 +16,15 @@ class ContinuityMemoryTests(MemoryContractTests, unittest.TestCase):
         self.addCleanup(self._temporary_directory.cleanup)
         self.memory = ContinuityMemory(
             database_path=Path(self._temporary_directory.name) / "contract.sqlite3"
+        )
+
+    def _tool(self, name):
+        actions = self.memory._actions
+        schema = next(item for item in actions.schemas() if item["function"]["name"] == name)
+        return SimpleNamespace(
+            invoke=lambda arguments: actions.execute(name, arguments),
+            operation=lambda arguments: actions.operation(name, arguments),
+            descriptor=lambda: schema,
         )
 
     def test_retrieves_explicit_text_memory_without_waiting_for_compaction(self):
@@ -280,26 +290,24 @@ class ContinuityMemoryTests(MemoryContractTests, unittest.TestCase):
             )
 
     def test_text_memory_actions_add_list_and_forget_exact_lines(self):
-        actions = self.memory.actions()
         self.assertEqual(
-            actions.execute(
-                "remember", {"content": "The user studies Computer Science."}
-            ),
+            self._tool("remember").invoke({
+                "content": "The user studies Computer Science."
+            }),
             "Remembered.",
         )
         self.assertEqual(
-            actions.execute("list_memories", {}),
+            self._tool("list_memories").invoke({}),
             "- The user studies Computer Science.",
         )
         self.assertEqual(
-            actions.execute(
-                "forget_memory",
-                {"content": "The user studies Computer Science."},
-            ),
+            self._tool("forget_memory").invoke({
+                "content": "The user studies Computer Science."
+            }),
             "Forgot it.",
         )
         self.assertEqual(
-            actions.execute("list_memories", {}),
+            self._tool("list_memories").invoke({}),
             "[no durable memories]",
         )
 
@@ -319,9 +327,10 @@ class ContinuityMemoryTests(MemoryContractTests, unittest.TestCase):
             ),
         ))
 
-        result = self.memory.actions().execute(
-            "search_history", {"query": "cyberspace streams", "limit": 3}
-        )
+        result = self._tool("search_history").invoke({
+            "query": "cyberspace streams",
+            "limit": 3,
+        })
 
         self.assertIn("information streams", result)
         self.assertIn("messages 1–2", result)
@@ -353,30 +362,27 @@ class ContinuityMemoryTests(MemoryContractTests, unittest.TestCase):
             self.assertTrue(recalled.startswith("Historical summary 1"))
 
     def test_forgetting_one_memory_is_allowed_by_default(self):
-        operation = self.memory.actions().operation(
-            "forget_memory",
-            {"content": "The user likes tea."},
-        )
+        operation = self._tool("forget_memory").operation({
+            "content": "The user likes tea."
+        })
 
         self.assertEqual(operation.id, "tool.forget_memory")
         self.assertEqual(operation.default_decision, "allow")
         self.assertEqual(operation.effects, frozenset({"memory.delete"}))
 
     def test_remember_requires_one_concise_text_argument(self):
-        actions = self.memory.actions()
         with self.assertRaisesRegex(ValueError, "only content"):
-            actions.execute("remember", {"key": "profile.name", "value": "Kai"})
+            self._tool("remember").invoke({
+                "key": "profile.name",
+                "value": "Kai",
+            })
         with self.assertRaisesRegex(ValueError, "non-empty"):
-            actions.execute("remember", {"content": "  "})
+            self._tool("remember").invoke({"content": "  "})
         with self.assertRaisesRegex(ValueError, "too long"):
-            actions.execute("remember", {"content": "x" * 1001})
+            self._tool("remember").invoke({"content": "x" * 1001})
 
     def test_remember_schema_uses_natural_text_not_keys(self):
-        remember = next(
-            schema["function"]
-            for schema in self.memory.actions().schemas()
-            if schema["function"]["name"] == "remember"
-        )
+        remember = self._tool("remember").descriptor()["function"]
         properties = remember["parameters"]["properties"]
         self.assertEqual(set(properties), {"content"})
         self.assertIn("natural language", properties["content"]["description"])

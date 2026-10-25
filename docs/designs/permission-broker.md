@@ -2,6 +2,12 @@
 
 **Status:** Implemented as cooperative policy enforcement, not sandboxing.
 
+The broker is implemented in `kayden_runtime.permissions`. Python-protocol
+requests and contributions use system origin with requester identity in the
+execution context. The trusted application's control entrypoint supplies user
+origin for that exact invocation only; nested calls do not inherit consent.
+Embeddings may supply a headless ask responder without installing a frontend.
+
 ## Purpose
 
 The model may propose an operation, but the runtime decides whether it is allowed
@@ -45,14 +51,21 @@ while a dangerous click may still ask.
 
 ## Enforcement points
 
-Model tool calls are authorized inside `ToolRuntime.execute`, immediately before
-the provider's `execute` method. Modules may supply argument-specific operation
-metadata and previews; otherwise the runtime creates a generic `tool.<name>`
-operation.
+The ordinary tool-service module forwards contributed tool invocations to the
+port, which authorizes immediately before the private execution callback.
+Contributions supply argument-specific operation metadata and previews; existing
+tool helpers default to a generic `tool.<name>` operation.
 
-Contributed controls are authorized by the application runtime immediately
+Contributed controls are authorized by the generic host immediately
 before invoking the provider callback. This keeps frontend presentation separate
 from authorization.
+
+Capability offers can also declare operation policies. The composition router
+passes the operation and exact positional/keyword arguments to the same host
+broker before calling the handler. These ordinary requests have system origin;
+user controls receive user origin at their trusted host entrypoint. Model-driven
+tools remain ordinary system-origin requests; model identity does not grant a
+different policy. Merely requiring a capability does not bypass operation policy.
 
 Filesystem write operations can provide a diff or text preview so the permission
 dialog shows the proposed change rather than only its arguments. Approval applies

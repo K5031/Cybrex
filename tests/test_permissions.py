@@ -1,7 +1,7 @@
 import threading
 import unittest
 
-from kayden.permissions import (
+from kayden_runtime.permissions import (
     InvocationContext,
     OperationDefinition,
     PermissionBroker,

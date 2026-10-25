@@ -1,6 +1,5 @@
 from kayden.audio import audio_diagnostics
-from kayden.runtime.application import ApplicationRuntime
-from kayden.runtime.registry import Registry
+from kayden.runtime.host import Runtime
 import argparse
 import warnings
 
@@ -33,9 +32,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _doctor()
-    api = Registry.from_config()
-    with ApplicationRuntime(api, owns_registry=True) as runtime:
-        runtime.attach_frontend(api.get("frontend"))
+    with Runtime.from_config() as runtime:
+        runtime.run()
     return 0
 
 if __name__ == "__main__":

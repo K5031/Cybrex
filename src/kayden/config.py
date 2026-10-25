@@ -16,7 +16,6 @@ CONFIG_HOME = os.environ.get(
     os.path.expanduser("~/.config"),
 )
 CONFIG_DIR = os.path.join(CONFIG_HOME, "kayden")
-LEGACY_CONFIG_DIR = os.path.expanduser("~/.config/k")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.toml")
 SYSTEM_PROMPT_PATH = os.path.join(CONFIG_DIR, "system_prompt.txt")
 CHATGPT_AUTH_PATH = os.path.join(CONFIG_DIR, "chatgpt.json")
@@ -49,9 +48,6 @@ def resolve_model_path(filename: str) -> str:
 
 
 def ensure_config():
-    if not os.path.exists(CONFIG_DIR) and os.path.isdir(LEGACY_CONFIG_DIR):
-        os.makedirs(os.path.dirname(CONFIG_DIR), exist_ok=True)
-        shutil.move(LEGACY_CONFIG_DIR, CONFIG_DIR)
     os.makedirs(CONFIG_DIR, exist_ok=True)
     if not os.path.exists(CONFIG_PATH):
         shutil.copyfile(DEFAULT_CONFIG, CONFIG_PATH)
@@ -62,66 +58,7 @@ def ensure_config():
 def load_config():
     ensure_config()
     with open(CONFIG_PATH, "rb") as f:
-        return _normalize_legacy_frontend(tomllib.load(f))
-
-
-def _without_terminal(value):
-    names = value if isinstance(value, list) else [value]
-    remaining = [name for name in names if name != "terminal"]
-    if not remaining:
-        return None
-    return remaining if isinstance(value, list) else remaining[0]
-
-
-def _normalize_legacy_frontend(values):
-    """Keep legacy controller/terminal configs working with current modules."""
-    needs_frontend = "frontend" not in values and bool(
-        {"input", "output"} & values.keys()
-    )
-
-    normalized = {}
-    for key, value in values.items():
-        if key == "controller":
-            continue
-        normalized[key] = value
-
-    if needs_frontend:
-        normalized = {"frontend": "tui", **normalized}
-
-    for capability in ("input", "output"):
-        if capability not in normalized:
-            continue
-        remaining = _without_terminal(normalized[capability])
-        if remaining is None:
-            del normalized[capability]
-        else:
-            normalized[capability] = remaining
-
-    legacy_frontend = normalized.get("frontend")
-    if legacy_frontend in {"gui", "floaty"}:
-        normalized["frontend"] = "tauri"
-        settings = normalized.setdefault("settings", {})
-        frontend_settings = settings.setdefault("frontend", {})
-        tauri_settings = frontend_settings.setdefault("tauri", {})
-        tauri_settings.setdefault("mode", legacy_frontend)
-
-    tools = normalized.get("tools")
-    tool_names = tools if isinstance(tools, list) else [tools]
-    if "web" in tool_names:
-        has_search_provider = any(
-            name in {"web_exa", "web_searxng"} for name in tool_names
-        )
-        migrated_tools = []
-        for name in tool_names:
-            if name == "web":
-                if "web_fetch" not in migrated_tools:
-                    migrated_tools.append("web_fetch")
-                if not has_search_provider and "web_exa" not in migrated_tools:
-                    migrated_tools.append("web_exa")
-            elif name not in migrated_tools:
-                migrated_tools.append(name)
-        normalized["tools"] = migrated_tools
-    return normalized
+        return tomllib.load(f)
 
 
 def load_system_prompt():
@@ -130,88 +67,230 @@ def load_system_prompt():
         return f.read()
 
 
-def save_module_selections(selections: dict, path=None) -> None:
-    """Persist top-level module choices while preserving hand-written settings."""
-    if not isinstance(selections, dict) or not selections:
-        raise TypeError("selections must be a non-empty mapping")
-    target = os.fspath(path or CONFIG_PATH)
-    if path is None:
-        ensure_config()
-    with open(target, encoding="utf-8") as config_file:
-        lines = config_file.readlines()
+def normalize_module_entry(entry: str | dict) -> dict:
+    """Expand package-name shorthand without mutating the parsed configuration."""
+    if isinstance(entry, str):
+        return {"package": entry}
+    if not isinstance(entry, dict):
+        raise TypeError("each module entry must be a package name or table")
+    return dict(entry)
 
-    table_start = next(
-        (index for index, line in enumerate(lines) if line.lstrip().startswith("[")),
-        len(lines),
-    )
-    preamble = lines[:table_start]
-    tables = lines[table_start:]
-    assignments = {}
-    for capability, selected in selections.items():
-        if not isinstance(capability, str) or not re.fullmatch(r"[a-z][a-z_]*", capability):
-            raise ValueError("capability names must be lowercase identifiers")
-        if selected is None:
-            assignments[capability] = None
-        elif isinstance(selected, str) and selected:
-            assignments[capability] = json.dumps(selected)
-        elif (
-            isinstance(selected, list)
-            and all(isinstance(name, str) and name for name in selected)
-        ):
-            assignments[capability] = json.dumps(selected)
+
+def module_instance_id(entry: str | dict) -> str:
+    """Resolve a stable config identity without position-dependent generation."""
+    entry = normalize_module_entry(entry)
+    package = entry.get("package")
+    if not isinstance(package, str) or not package.strip():
+        raise ValueError("module package must be non-empty text")
+    instance_id = entry.get("id", package)
+    if not isinstance(instance_id, str) or not instance_id.strip():
+        raise ValueError("module instance IDs must be non-empty strings")
+    return instance_id
+
+
+def _skip_toml_string(text, start):
+    """Locate a string's end; tomllib, not this scanner, validates the syntax."""
+    quote = text[start]
+    multiline = text.startswith(quote * 3, start)
+    position = start + (3 if multiline else 1)
+    while position < len(text):
+        if quote == '"' and text[position] == "\\":
+            position += 2
+        elif multiline and text.startswith(quote * 3, position):
+            position += 3
+            while position < len(text) and text[position] == quote:
+                position += 1
+            return position
+        elif not multiline and text[position] == quote:
+            return position + 1
         else:
-            raise TypeError(f"invalid selection for {capability}")
+            position += 1
+    raise ValueError("cannot locate TOML string end")
 
-    found = set()
-    rewritten = []
-    pattern = re.compile(r"^\s*([a-z][a-z_]*)\s*=")
-    index = 0
-    while index < len(preamble):
-        line = preamble[index]
-        match = pattern.match(line)
-        capability = match.group(1) if match else None
-        if capability not in assignments:
-            rewritten.append(line)
-            index += 1
+
+def _toml_item_spans(text, start):
+    """Find array/table item spans while retaining whitespace and comments."""
+    closing = {"[": "]", "{": "}"}
+    stack = [closing[text[start]]]
+    spans, first, last = [], None, None
+    position = start + 1
+    while position < len(text):
+        char = text[position]
+        if char.isspace():
+            position += 1
             continue
-        found.add(capability)
-        value = assignments[capability]
-        if value is not None:
-            rewritten.append(f"{capability} = {value}\n")
-        original_value = line.split("=", 1)[1]
-        bracket_depth = original_value.count("[") - original_value.count("]")
-        index += 1
-        while bracket_depth > 0 and index < len(preamble):
-            bracket_depth += preamble[index].count("[")
-            bracket_depth -= preamble[index].count("]")
-            index += 1
+        if char == "#":
+            newline = text.find("\n", position)
+            position = len(text) if newline < 0 else newline + 1
+            continue
+        if len(stack) == 1 and char in (",", stack[0]):
+            if first is not None:
+                spans.append((first, last))
+                first = last = None
+            if char == stack[0]:
+                return spans, position + 1
+            position += 1
+            continue
+        if first is None:
+            first = position
+        if char in "\"'":
+            position = _skip_toml_string(text, position)
+        else:
+            if char in closing:
+                stack.append(closing[char])
+            elif char in "]}":
+                if char != stack.pop():
+                    raise ValueError("cannot locate TOML container end")
+            position += 1
+        last = position
+    raise ValueError("cannot locate TOML container end")
 
-    missing = [
-        f"{capability} = {value}\n"
-        for capability, value in assignments.items()
-        if capability not in found and value is not None
-    ]
-    if missing and rewritten and rewritten[-1].strip():
-        rewritten.append("\n")
-    rewritten.extend(missing)
-    if tables and rewritten and rewritten[-1].strip():
-        rewritten.append("\n")
 
+def _compact_module_spans(text):
+    """Locate a root modules array, ignoring lookalikes in strings/comments."""
+    position, depth = 0, 0
+    assignment = re.compile(r'''[ \t]*(modules|"(?:[^"\\]|\\.)*"|'[^']*')[ \t]*=[ \t]*(\[)''')
+    while position < len(text):
+        if depth == 0 and (position == 0 or text[position - 1] == "\n"):
+            match = assignment.match(text, position)
+            if match and "modules" in tomllib.loads(match.group(1) + " = []"):
+                return _toml_item_spans(text, match.start(2))[0]
+            if text[position:].lstrip(" \t").startswith("["):
+                return None  # A root key cannot start after a table header.
+        char = text[position]
+        if char in "\"'":
+            position = _skip_toml_string(text, position)
+        elif char == "#":
+            newline = text.find("\n", position)
+            position = len(text) if newline < 0 else newline + 1
+        else:
+            if char in "[{":
+                depth += 1
+            elif char in "]}":
+                depth -= 1
+            position += 1
+    return None
+
+
+def _update_compact_entry(source, entry, record):
+    """Patch only operational selection fields, leaving options verbatim."""
+    changes = {}
+    package = record["package"]
+    if package != entry["package"]:
+        changes["package"] = package
+        if "id" not in entry:
+            changes["id"] = module_instance_id(entry)
+    enabled = record.get("enabled", True)
+    if enabled != entry.get("enabled", True):
+        changes["enabled"] = enabled
+    if not changes:
+        return source
+    if not source.startswith("{"):
+        fields = {"package": entry["package"], **changes}
+        return "{ " + ", ".join(f"{key} = {json.dumps(value)}" for key, value in fields.items()) + " }"
+    spans, _end = _toml_item_spans(source, 0)
+    edits = []
+    for start, end in spans:
+        field = source[start:end]
+        parsed = tomllib.loads("field = {" + field + "}")["field"]
+        if len(parsed) == 1:
+            key = next(iter(parsed))
+            if key in changes:
+                value_start = start + field.index("=") + 1
+                while source[value_start].isspace():
+                    value_start += 1
+                edits.append((value_start, end, json.dumps(changes.pop(key))))
+    if changes:
+        # Insert before the last existing field, preserving any trailing comma.
+        insertion = spans[-1][0] if spans else 1
+        fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in changes.items())
+        edits.append((insertion, insertion, fields + (", " if spans else " ")))
+    for start, end, replacement in sorted(edits, reverse=True):
+        source = source[:start] + replacement + source[end:]
+    return source
+
+
+def save_composition_selections(updates: dict, path=None) -> None:
+    """Patch selections in compact arrays or instance tables, preserving notes."""
+    target = os.fspath(path or CONFIG_PATH)
+    with open(target, encoding="utf-8") as source:
+        original = source.read()
+    parsed = tomllib.loads(original)
+    entries = [normalize_module_entry(entry) for entry in parsed.get("modules", [])]
+    known = {module_instance_id(entry) for entry in entries}
+    if len(known) != len(entries):
+        raise ValueError("module instance IDs must be unique")
+    if set(updates) - known:
+        raise ValueError("cannot save selections for unknown module instances")
+    compact = _compact_module_spans(original)
+    if compact is not None:
+        if len(compact) != len(entries):
+            raise ValueError("cannot locate compact module entries for saving")
+        result = original
+        for (start, end), entry in reversed(list(zip(compact, entries))):
+            instance_id = module_instance_id(entry)
+            if instance_id in updates:
+                result = result[:start] + _update_compact_entry(
+                    result[start:end], entry, updates[instance_id]
+                ) + result[end:]
+        _write_composition_selections(target, result, updates)
+        return
+    lines = original.splitlines(keepends=True)
+    blocks = []
+    for start, line in enumerate(lines):
+        if not re.fullmatch(r"\s*\[\[modules\]\]\s*(?:#.*)?\n?", line):
+            continue
+        end = start + 1
+        while end < len(lines) and not lines[end].lstrip().startswith("["):
+            end += 1
+        fields = tomllib.loads("".join(lines[start + 1:end]))
+        instance_id = module_instance_id(fields)
+        if instance_id in updates:
+            blocks.append((start + 1, end, instance_id, fields, updates[instance_id]))
+    for start, end, instance_id, fields, record in reversed(blocks):
+        replacement = []
+        found = set()
+        values = {"package": json.dumps(record["package"]),
+                  "enabled": "true" if record.get("enabled", True) else "false"}
+        if "id" not in fields and record["package"] != fields["package"]:
+            # Pin the original identity so routes and contribution addresses
+            # survive switching packages and restarting the application.
+            values["id"] = json.dumps(instance_id)
+        for line in lines[start:end]:
+            match = re.match(r"\s*(package|enabled)\s*=", line)
+            if match:
+                key = match.group(1)
+                comment = re.search(r"\s+#.*", line)
+                suffix = comment.group(0).rstrip("\n") if comment else ""
+                replacement.append(f"{key} = {values[key]}{suffix}\n")
+                found.add(key)
+            else:
+                replacement.append(line)
+        for key in values.keys() - found:
+            replacement.insert(0, f"{key} = {values[key]}\n")
+        lines[start:end] = replacement
+    result = "".join(lines)
+    _write_composition_selections(target, result, updates)
+
+
+def _write_composition_selections(target, result, updates):
+    entries = [normalize_module_entry(entry) for entry in tomllib.loads(result)["modules"]]
+    saved = {module_instance_id(entry): entry for entry in entries}
+    if len(saved) != len(entries):
+        raise ValueError("module instance IDs must be unique")
+    for instance_id, record in updates.items():
+        if saved[instance_id]["package"] != record["package"]:
+            raise ValueError("package selection could not be persisted")
+        if saved[instance_id].get("enabled", True) != record.get("enabled", True):
+            raise ValueError("enabled selection could not be persisted")
     directory = os.path.dirname(os.path.abspath(target))
-    original_mode = os.stat(target).st_mode
     temporary_path = None
     try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=directory,
-            prefix=".config.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary:
-            temporary.writelines([*rewritten, *tables])
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory,
+                                         prefix=".config.", suffix=".tmp", delete=False) as temporary:
+            temporary.write(result)
             temporary_path = temporary.name
-        os.chmod(temporary_path, original_mode)
+        os.chmod(temporary_path, os.stat(target).st_mode)
         os.replace(temporary_path, target)
     finally:
         if temporary_path and os.path.exists(temporary_path):
