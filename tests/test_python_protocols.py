@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Generator, Iterator, Literal, Optional, Protocol, TypedDict, Union
+import sys
+from types import ModuleType
 import typing
 
 import pytest
@@ -49,6 +51,74 @@ def test_postponed_annotations_resolve_record_constraints_and_documentation_fiel
                 {"description": 4, "value": 20.0}, {"description": "text", "value": 20}):
         with pytest.raises(BoundaryError):
             validate(operation.output, bad)
+
+
+@pytest.mark.parametrize("postponed", [False, True])
+def test_class_annotations_include_events_contributions_and_inherited_fields(monkeypatch, postponed):
+    module = ModuleType("example_annotations")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    source = '''
+from typing import Protocol
+from kayden_runtime import Contributions, Event, protocol, request
+
+class Actions(Protocol):
+    @request
+    def invoke(self: "PrivateReceiverNotImported", *, value: str) -> None: ...
+
+@protocol(name="example.annotations", version="1")
+class Base(Protocol):
+    _cache: "PrivateTypeNotImported"
+    changed: Event[str]
+    actions: Contributions[str, Actions]
+
+@protocol(name="example.annotations", version="1")
+class Inherited(Base, Protocol):
+    pass
+
+@protocol(name="example.annotations", version="1")
+class Conflicting(Base, Protocol):
+    changed: Event[int]
+
+@protocol(name="example.unresolved", version="1")
+class Unresolved(Protocol):
+    changed: Event["UnknownPublicPayload"]
+'''
+    if postponed:
+        source = "from __future__ import annotations\n" + source
+    # Do not inherit this test file's future import: exercise Python 3.14+
+    # deferred evaluation as well as legacy stringized annotations.
+    exec(compile(source, "<protocol-annotations>", "exec", dont_inherit=True), vars(module))
+    definition = normalize_protocol(module.Base)
+    assert definition.events == (("changed", ("str",)),)
+    descriptor, actions = dict(definition.contributions)["actions"]
+    assert descriptor == ("str",)
+    assert [operation.name for operation in actions] == ["invoke"]
+    assert normalize_protocol(module.Inherited) == definition
+    with pytest.raises(DeclarationError, match="conflicting inherited"):
+        normalize_protocol(module.Conflicting)
+    with pytest.raises(DeclarationError, match="unresolved"):
+        normalize_protocol(module.Unresolved)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="Deferred annotations require Python 3.14+")
+def test_deferred_private_names_need_not_resolve(monkeypatch):
+    module = ModuleType("example_deferred_private")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    source = '''
+from typing import Protocol
+from kayden_runtime import Event, protocol, request
+
+@protocol(name="example.private", version="1")
+class Private(Protocol):
+    _cache: UnimportedPrivateType
+    changed: Event[str]
+    @request
+    def read(self: UnimportedPrivateReceiver) -> str: ...
+'''
+    exec(compile(source, "<deferred-private>", "exec", dont_inherit=True), vars(module))
+    definition = normalize_protocol(module.Private)
+    assert definition.events == (("changed", ("str",)),)
+    assert definition.operation("read").output == ("str",)
 
 
 @pytest.mark.parametrize("annotation,default", [

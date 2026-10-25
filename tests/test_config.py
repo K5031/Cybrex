@@ -34,7 +34,7 @@ assert packages['kayden.continuity'] == 'kayden.continuity'
 assert packages['kayden.native_action'] == 'kayden.native_action'
 assert packages['kayden.tools_service'] == 'kayden.tools_service'
 assert 'kayden.dictation' not in packages
-assert 'kayden.kokoro' not in packages
+assert 'kayden.sherpa_tts' not in packages
 assert all('id' not in entry for entry in entries)
 assert values['assistant']['name'] == 'Kayden'
 assert (config_dir / 'config.toml').is_file()

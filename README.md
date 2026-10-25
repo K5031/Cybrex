@@ -16,7 +16,7 @@ To work from a source checkout instead:
 ```bash
 git clone https://github.com/K5031/Kayden.git
 cd Kayden
-python3 -m venv venv
+python3.15 -m venv venv
 source venv/bin/activate
 python -m pip install -e ./packages/runtime
 python -m pip install -e "./packages/kayden[dev]"
@@ -25,6 +25,22 @@ python -m pip install -e "./packages/kayden[dev]"
 The runtime and application are separate projects under `packages/`; install
 the runtime first as shown above. Publishing a new application release also requires its
 matching runtime release to be available. No protocol API packages are needed.
+Runtime releases use `runtime-v<version>` and application releases use
+`v<version>`; each has a separate PyPI workflow. See
+[runtime release setup](packages/runtime/README.md#releasing).
+
+Python 3.15 is the development and release default (`.python-version`). The base
+application and standalone runtime retain Python 3.10–3.15 compatibility in CI.
+Pushes and pull requests test Python 3.10 and 3.15; weekly and manually triggered
+runs check every supported minor version. A separate latest-Python job installs
+the real speech dependencies. Tauri builds run when its module or desktop
+workflow changes, and can also be triggered manually.
+Optional Qt, voice, and local-model backends have their own dependency support;
+the base test matrix does not certify those extras on every Python version.
+When upgrading an existing checkout, create a fresh environment with the new
+interpreter (for example, `python3.15 -m venv .venv`) and reinstall your selected
+extras there. Keep the old environment until the replacement works; an existing
+virtual environment does not change interpreters when the project default changes.
 
 If this checkout was installed before the distribution was renamed from `k`,
 remove that stale editable installation once before reinstalling:
@@ -44,7 +60,7 @@ Install only the other optional features you need:
 python -m pip install "kayden[local]"         # local llama.cpp core
 python -m pip install "kayden[voice-dictation]"  # push-to-talk with Faster Whisper
 python -m pip install "kayden[voice-input]"      # always-listening OpenAI Whisper
-python -m pip install "kayden[voice-output]"     # Kokoro speech output
+python -m pip install "kayden[voice-output]"     # Sherpa-ONNX speech output
 python -m pip install "kayden[all]"              # everything
 ```
 
@@ -257,8 +273,64 @@ package = "kayden.dictation"  # push-to-talk with Faster Whisper + Silero VAD
 
 [[modules]]
 id = "speech"
-package = "kayden.kokoro"
+package = "kayden.sherpa_tts"
 ```
+
+Sherpa-ONNX uses the Kokoro model without installing the Python Kokoro/Misaki
+stack. Install `voice-output` (or, from this checkout,
+`python -m pip install -e "./packages/kayden[voice-output]"`).
+
+Selecting this optional module opts into a one-time model download (~400 MB)
+when no local model path is supplied. Setup shows console download progress,
+fetches a pinned revision from the maintainer's
+[model repository](https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0),
+and checks the model/voice SHA-256 values before marking the cache ready. No
+Hugging Face login is needed. Later starts verify/reuse the cache without network
+access. The default cache is `$XDG_CACHE_HOME/kayden/sherpa_tts/`, normally
+`~/.cache/kayden/sherpa_tts/`; `cache_dir` can override it.
+
+Optional settings include `speaker_id` (default `3`, `af_heart` in the pinned
+bundle), `speed` (`1.0`), `num_threads` (`2`), and `device` (the normal
+output-device name or index). Set `download_model = false` to forbid downloads.
+English pronunciation is generated with bundled eSpeak through `phonemizer-fork`
+and passed explicitly to Sherpa, rather than relying on a dictionary that drops
+unknown words. This also handles contractions and names/acronyms. These optional
+phonemizer/eSpeak components retain their own upstream licences.
+An explicit `model_dir` or `KAYDEN_SHERPA_MODEL_DIR` uses your local extracted
+bundle instead; it is never overwritten or automatically repaired. For example:
+
+```toml
+options = { model_dir = "/path/to/kokoro-multi-lang-v1_0", download_model = false }
+```
+
+The legacy `kayden.kokoro` backend has been removed. Existing configurations can
+keep their speech instance ID and change its package to `kayden.sherpa_tts`;
+replace backend-specific options such as `voice` with the options above. Both
+`voice-output` and `all` include Sherpa and its pronunciation dependencies.
+Cached models, credentials, memory and prompts do not need to be recreated.
+
+You can also prepare the model before launching Kayden, without opening an audio
+device. The command asks before downloading; add `--yes` for unattended setup:
+
+```bash
+python -m kayden.modules.sherpa_tts --install-model
+```
+
+Before enabling playback, generate a listening WAV without opening an audio device:
+
+```bash
+python -m kayden.modules.sherpa_tts --output /tmp/sherpa-listen.wav
+python -m kayden.modules.sherpa_tts --output /tmp/sherpa-cancel.wav --cancel-after 0.25
+```
+
+The command refuses to overwrite files and reports first-audio latency, total
+synthesis time, audio duration, real-time factor, and cooperative cancellation
+return latency when requested. Synthesis timing includes WAV conversion/writing
+but excludes model loading/setup; these are not end-to-end playback measurements.
+The probe asks before a first-use download; noninteractive use requires `--yes`.
+Use `--offline` to forbid network access, or `--model-dir` to select an existing
+bundle. This is a prototype, not a verified quality or performance replacement;
+see [evaluation status](docs/designs/sherpa-tts-prototype.md).
 
 With `dictation`, press the GUI's **Mic** button or `Ctrl-Y` in the TUI to
 start recording, then use the same control to stop. Kayden inserts the
@@ -352,7 +424,7 @@ terminal input. No old category registry or runtime adapter is loaded.
 | frontend | `qt` | Native PySide6/QML desktop chat installable entirely through pip |
 | input | `dictation` | Push-to-talk Faster Whisper input with VAD and editable transcripts |
 | input | `whisper` | Optional microphone input available to every frontend |
-| output | `kokoro` | Optional Kokoro speech output available to every frontend |
+| output | `sherpa_tts` | Optional Sherpa-ONNX/Kokoro speech output with automatic model setup |
 | core | `llama_cpp` | Local inference via llama.cpp, using a GGUF model from `models/` |
 | core | `deepseek` | Cloud inference via the DeepSeek API |
 | core | `openai` | Cloud inference via OpenAI (`gpt-6-luna` by default), with streaming and native tool calling |

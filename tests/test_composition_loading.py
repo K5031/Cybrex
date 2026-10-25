@@ -94,10 +94,10 @@ def test_discovery_rejects_duplicate_package_ids(name):
 
 def test_missing_optional_dependency_has_actionable_error():
     error = ModuleNotFoundError("no sounddevice", name="sounddevice")
-    entry = SimpleNamespace(name="kayden.kokoro", load=Mock(side_effect=error))
+    entry = SimpleNamespace(name="kayden.sherpa_tts", load=Mock(side_effect=error))
     with patch("kayden.application.configuration.entry_points", return_value=[entry]):
         with pytest.raises(ModuleNotFoundError, match="sounddevice.*optional dependency"):
-            construct("kayden.kokoro")
+            construct("kayden.sherpa_tts")
 
 
 def test_discovery_has_no_hardcoded_builtin_fallback():

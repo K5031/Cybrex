@@ -89,12 +89,12 @@ def test_saving_instance_selection_preserves_options_and_comments(tmp_path):
         '# local note\n[[modules]]\nid = "model"\n'
         'package = "kayden.deepseek" # keep this comment\n'
         '[modules.options]\nmodel = "my-model"\n\n'
-        '[[modules]]\nid = "speaker"\npackage = "kayden.kokoro"\n\n'
+        '[[modules]]\nid = "speaker"\npackage = "kayden.sherpa_tts"\n\n'
         '[assistant]\nname = "Ahri"\n'
     )
     save_composition_selections({
         "model": {"package": "kayden.openai", "enabled": True},
-        "speaker": {"package": "kayden.kokoro", "enabled": False},
+        "speaker": {"package": "kayden.sherpa_tts", "enabled": False},
     }, path=path)
     parsed = tomllib.loads(path.read_text())
     assert parsed["modules"][0]["package"] == "kayden.openai"

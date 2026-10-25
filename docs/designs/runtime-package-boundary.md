@@ -411,9 +411,32 @@ The original proof checkpoint passed 348 tests and 30 subtests on local Python
 3.12, including 53 protocol-specific tests. Migration adds application-specific
 regressions in `tests/test_bundled_protocols.py`: independent provider replacement,
 callback/object rejection, bounded Data, stale controls and nested stream cleanup.
-CI runs the suite and runtime-wheel proof on Python 3.10–3.14; those additional
-interpreter jobs were not executed locally. Live GUI, microphone and network
-provider checks remain separate from offline regression coverage.
+CI targets the suite and runtime-wheel proof on Python 3.10–3.15: routine
+changes test the oldest/latest versions, with all supported minor versions
+checked weekly and on manual dispatch. Protocol
+introspection uses `inspect.get_annotations` on Python 3.10–3.13 and
+`annotationlib`'s forward-reference format on Python 3.14+, including signature
+inspection. Deferred event/contribution annotations are not read from raw class
+dictionaries. Private unresolved annotations are filtered before public type
+resolution; unresolved public fields and inherited conflicts still reject.
+Regression tests cover both stringized and deferred declarations, and Qt API
+wiring is tested with optional Qt imports explicitly blocked.
+
+Compatibility verification after this fix: the full suite passes locally on
+Python 3.12 (397 passed, one deferred-only skip, 37 subtests) and Python 3.14
+(398 passed, 37 subtests). Python 3.15 is a CI target, not a locally verified
+interpreter: it is not installed and the environment cannot download it.
+Optional Qt, voice and local-model dependencies are outside the base test matrix;
+no blanket Python 3.15 compatibility claim is made for those extras. Live GUI,
+microphone and network-provider checks remain separate from offline regressions.
+
+Release workflows are independent: `publish-runtime.yml` accepts published
+`runtime-v<version>` releases and `publish.yml` accepts `v<version>` releases,
+each checked against its own project metadata. Runtime publishing installs no
+application package, runs the protocol/composition tests and isolated non-AI
+wheel proof, and uses its own PyPI Trusted Publisher with publish-job-only OIDC
+permission. The required runtime version must be published before an application
+release; unchanged runtime versions are not republished with application releases.
 
 Final migration verification on Python 3.12: **358 tests and 33 subtests pass**.
 Both wheel/sdist distributions build and pass metadata checks. Installing the

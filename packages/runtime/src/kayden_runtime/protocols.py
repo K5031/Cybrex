@@ -15,6 +15,9 @@ import threading
 import types
 import typing as t
 
+if sys.version_info >= (3, 14):
+    import annotationlib
+
 from .permissions import PermissionDenied
 
 
@@ -240,13 +243,23 @@ def stream(function=None, *, errors=_MISSING, description=None):
     return _method("stream", function, errors=errors, description=description)
 
 
+def _annotations(obj):
+    """Read own annotations, including deferred ones, without requiring private types."""
+    try:
+        if sys.version_info >= (3, 14):
+            return annotationlib.get_annotations(obj, format=annotationlib.Format.FORWARDREF)
+        return inspect.get_annotations(obj)
+    except Exception as error:
+        raise DeclarationError(f"unresolved annotation on {obj.__name__}: {error}") from error
+
+
 def _hints(obj, namespace, names=None):
     try:
         module = vars(sys.modules[obj.__module__])
         target = obj
         if names is not None:
             target = types.SimpleNamespace(__annotations__={
-                key: value for key, value in obj.__annotations__.items() if key in names
+                key: value for key, value in _annotations(obj).items() if key in names
             })
         return t.get_type_hints(target, globalns=module, localns=namespace, include_extras=True)
     except Exception as error:
@@ -356,9 +369,11 @@ class _Compiler:
         if inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn):
             raise DeclarationError(f"{name}: async operations are not supported")
         mode, error = fn.__kayden_operation__
-        hints = _hints(fn, self.namespace, set(fn.__annotations__) - {"self"})
+        hints = _hints(fn, self.namespace, set(_annotations(fn)) - {"self"})
         params = []
-        parameters = list(inspect.signature(fn).parameters.values())
+        signature_options = ({"annotation_format": annotationlib.Format.FORWARDREF}
+                             if sys.version_info >= (3, 14) else {})
+        parameters = list(inspect.signature(fn, **signature_options).parameters.values())
         if not parameters or parameters[0].name != "self":
             raise DeclarationError(f"{name}: expected declaration receiver self")
         for p in parameters[1:]:
@@ -396,7 +411,7 @@ class _Compiler:
             for base in reversed(cls.__mro__):
                 if base in (object, t.Protocol, t.Generic):
                     continue
-                fields = base.__dict__.get("__annotations__", {})
+                fields = _annotations(base)
                 hints = _hints(base, self.namespace, {key for key in fields if not key.startswith("_")}) if fields else {}
                 for name in sorted(set(fields) | set(base.__dict__)):
                     if name.startswith("_"):

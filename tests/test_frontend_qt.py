@@ -1,5 +1,8 @@
 from pathlib import Path
 import struct
+import subprocess
+import sys
+from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
@@ -37,14 +40,40 @@ class QtFrontendTests(unittest.TestCase):
         api._publish(ControlsConfigured([]))
         frontend = QtFrontend()
 
-        with patch(
-            "kayden.modules.qt.backend.run_qt",
-            side_effect=lambda active: active._submit("hello"),
-        ):
+        backend = ModuleType("kayden.modules.qt.backend")
+        backend.run_qt = Mock(side_effect=lambda active: active._submit("hello"))
+        with patch.dict(sys.modules, {backend.__name__: backend}):
             frontend.run(api)
 
+        backend.run_qt.assert_called_once_with(frontend)
         self.assertEqual(frontend.assistant_name, "Ahri")
         self.assertEqual(commands, [SubmitMessage("hello")])
+
+    def test_api_wiring_runs_without_optional_qt_dependencies(self):
+        root = Path(__file__).resolve().parents[1]
+        sources = [str(root / path) for path in (
+            "packages/kayden/src", "packages/runtime/src", "tests",
+        )]
+        code = f"import sys; sys.path[:0] = {sources!r}\n" + '''
+import importlib.abc
+import unittest
+
+class NoQt(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "PySide6" or fullname.startswith("PySide6."):
+            raise AssertionError("API wiring must not import optional Qt dependencies")
+
+sys.meta_path.insert(0, NoQt())
+suite = unittest.defaultTestLoader.loadTestsFromName(
+    "test_frontend_qt.QtFrontendTests.test_consumes_typed_frontend_api_and_sends_typed_commands"
+)
+result = unittest.TextTestRunner().run(suite)
+assert result.wasSuccessful()
+assert not any(name.startswith("PySide6") for name in sys.modules)
+'''
+        result = subprocess.run([sys.executable, "-I", "-S", "-c", code],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_queues_streaming_and_capture_events_before_event_loop_starts(self):
         frontend = QtFrontend()

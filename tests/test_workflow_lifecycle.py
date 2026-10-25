@@ -280,7 +280,7 @@ def test_ui_can_disable_all_auxiliary_outputs_without_stopping_workflow():
         ui.wait_for(TurnFinished)
     with host_for(UI(disable), speaker=first, console=second) as host:
         host.manager = CompositionManager({
-            "speaker": {"package": "kayden.kokoro"},
+            "speaker": {"package": "kayden.sherpa_tts"},
             "console": {"package": "kayden.terminal_output"},
         })
         host.run()

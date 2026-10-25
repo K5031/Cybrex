@@ -18,7 +18,7 @@ modules = [
 
     # Optional voice modules (install the matching extras before enabling):
     # "kayden.dictation",  # or kayden.whisper for always-listening
-    # "kayden.kokoro",
+    # "kayden.sherpa_tts",  # voice-output extra; downloads its model once (~400 MB)
 ]
 
 # With multiple matching providers, give them IDs and select through bindings.

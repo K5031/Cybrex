@@ -54,6 +54,7 @@ the generic host never tests module inheritance.
 
 Shared implementation utilities live in `kayden/support/`: `audio.py` contains
 audio-backend/device helpers and `logging.py` contains application logging setup.
+`speech.py` contains shared text preparation for the optional speech backends.
 This is an optional application-side library, not a module category or runtime
 service. Its package initializer does not load utilities or optional backends;
 audio dependencies remain lazily imported when used. The standalone runtime
