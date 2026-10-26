@@ -103,12 +103,37 @@ def test_manifest_roundtrip_preserves_requirements_and_ignores_descriptions():
     decoded["offers"][0]["description"] = "More explanatory text"
     validate_module_manifest(decoded, module)
     assert normalize_module_manifest(decoded) == declaration
-    for field, value in (("minimum", 1), ("optional", False), ("operations", []),
+    assert "optional" not in decoded["requires"][0]
+    legacy = deepcopy(decoded)
+    legacy["requires"][0]["optional"] = True
+    validate_module_manifest(legacy, module)
+    for field, value in (("minimum", 1), ("operations", []),
                          ("name", "renamed"), ("attributes", {})):
         bad = deepcopy(decoded)
         bad["requires"][0][field] = value
         with pytest.raises(ValueError, match="manifest requires differ"):
             validate_module_manifest(bad, module)
+
+
+def test_generated_requirements_only_include_applicable_cardinality_fields():
+    class Module(Provider):
+        requirements = {"required": Requirement(WEATHER),
+                        "optional": Requirement(WEATHER, optional=True),
+                        "group": Requirement(WEATHER, many=True, minimum=2)}
+    declaration = describe_module("example.author", Module())
+    decoded = tomllib.loads(manifest_toml(declaration))
+    requirements = {item["name"]: item for item in decoded["requires"]}
+    assert requirements["required"]["optional"] is False
+    assert requirements["optional"]["optional"] is True
+    assert "minimum" not in requirements["required"]
+    assert "minimum" not in requirements["optional"]
+    assert requirements["group"]["minimum"] == 2
+    assert "optional" not in requirements["group"]
+    validate_module_manifest(decoded, Module())
+    # A relevant single-provider optionality change still counts as drift.
+    requirements["required"]["optional"] = True
+    with pytest.raises(ValueError, match="manifest requires differ"):
+        validate_module_manifest(decoded, Module())
 
 
 @pytest.mark.parametrize("change", [

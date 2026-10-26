@@ -3,10 +3,15 @@
 from copy import deepcopy
 from importlib.metadata import entry_points
 import logging
+import hashlib
+import json
+from pathlib import Path
+import threading
 from types import SimpleNamespace
 
 from kayden.config import CONFIG_PATH, load_config, module_instance_id, normalize_module_entry
 from kayden.application.manifests import read_manifest
+from kayden.support.package_environment import package_changes
 from kayden_runtime import (describe_module, replacement_compatibility,
                             validate_module_manifest, validate_permission_rules)
 
@@ -30,6 +35,21 @@ def packages():
             raise ValueError(f"duplicate module package: {entry.name}")
         discovered[entry.name] = entry
     return discovered
+
+
+def _installation_stamp(entry):
+    """Recognize reinstallations even when package identity/version is unchanged."""
+    distribution = getattr(entry, "dist", None)
+    if distribution is None:
+        return None
+    record = next((file for file in distribution.files or ()
+                   if str(file).endswith(".dist-info/RECORD")), None)
+    try:
+        stat = Path(distribution.locate_file(record)).stat() if record else None
+    except OSError:
+        stat = None
+    return (distribution.metadata.get("Name"), distribution.version,
+            (stat.st_dev, stat.st_ino, stat.st_mtime_ns) if stat else None)
 
 
 def construct(package, options=None, *, verify_manifest=True):
@@ -116,10 +136,50 @@ def load_runtime(values=None):
 
 class CompositionManager:
     def __init__(self, records, path=None):
-        self.records = records
+        self.records = {identity: {**record, "id": identity} for identity, record in records.items()}
         self.path = path
+        self._lock = threading.RLock()
+        self._pending = None
+        self._disk = Path(path).read_text() if path else None
+        self._startup_packages = {name: _installation_stamp(entry) for name, entry in packages().items()}
 
-    def catalog(self, runtime):
+    def _needs_restart(self, name, entry):
+        return name not in self._startup_packages or self._startup_packages[name] != _installation_stamp(entry)
+
+    def _revision(self, runtime):
+        data = [self.records, runtime.bindings, runtime.communication.generation,
+                Path(self.path).read_text() if self.path else None]
+        return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+    def inventory(self, runtime):
+        installed = []
+        for name, entry in sorted(packages().items()):
+            info = {"id": name, "name": name, "description": "", "offers": [], "requires": [],
+                    "diagnostic": "", "distribution": "", "version": "",
+                    "restart_required": self._needs_restart(name, entry)}
+            if entry.dist:
+                info.update(distribution=entry.dist.metadata.get("Name", ""), version=entry.dist.version)
+            try:
+                manifest = read_manifest(entry, descriptive=True)
+                if manifest is None:
+                    info["diagnostic"] = "No manifest: compatibility is unverified"
+                else:
+                    info.update(name=manifest["display_name"], description=manifest["description"],
+                                offers=manifest["offers"], requires=manifest["requires"])
+            except (OSError, ValueError, TypeError) as error:
+                info["diagnostic"] = str(error)
+            installed.append(info)
+        states = runtime.instance_states()
+        instances = [{**record, "id": identity, "state": states.get(identity, "disabled")}
+                     for identity, record in self.records.items()]
+        return {"packages": installed, "instances": instances, "bindings": dict(runtime.bindings),
+                "revision": self._revision(runtime), "unsaved": self._pending is not None}
+
+    def catalog(self, runtime, *, view="replacements"):
+        if view == "inventory":
+            return self.inventory(runtime)
+        if view != "replacements":
+            raise ValueError("unknown catalog view")
         manifests = {}
         for name, entry in packages().items():
             try:
@@ -155,40 +215,100 @@ class CompositionManager:
         return catalog
 
     def apply(self, runtime, selections):
+        with self._lock, package_changes():
+            if self.path and self._disk is None:
+                self._disk = Path(self.path).read_text()
+            if isinstance(selections, dict) and selections.get("format") == "edits":
+                return self._edit(runtime, selections)
+            return self._apply_selections(runtime, selections)
+
+    def _edit(self, runtime, change):
+        from kayden.config import composition_document, save_composition_document, stage_composition_document
+        if change.get("revision") != self._revision(runtime):
+            raise ValueError("composition changed; refresh before applying")
+        if self.path and Path(self.path).read_text() != self._disk:
+            raise ValueError("config.toml changed externally; restart to reconcile it")
+        if change.get("retry_save"):
+            if self._pending is not None:
+                save_composition_document(self.path, self._disk, self._pending)
+                self._disk, self._pending = self._pending, None
+            return
+        if self._pending is not None:
+            raise ValueError("save the pending composition before making more changes")
+        records = deepcopy(self.records)
+        for identity in change.get("remove", []):
+            if identity not in records:
+                raise ValueError(f"unknown instance: {identity}")
+            del records[identity]
+        for record in change.get("upsert", []):
+            record = normalize_module_entry(record)
+            if set(record) - {"id", "package", "enabled", "options"}:
+                raise ValueError("unknown module settings")
+            identity = module_instance_id(record)
+            previous = self.records.get(identity)
+            if previous and previous["package"] != record["package"] and previous.get("options"):
+                raise ValueError("edit package-specific options in config.toml before replacement")
+            if not isinstance(record.get("options", {}), dict) or not isinstance(record.get("enabled", True), bool):
+                raise ValueError("invalid module options or enabled state")
+            records[identity] = {**record, "id": identity}
+        bindings = change.get("bindings", dict(runtime.bindings))
+        if not isinstance(bindings, dict):
+            raise ValueError("bindings must be a mapping")
+        draft = composition_document(self._disk, records, bindings) if self.path else None
+        staged = stage_composition_document(self.path, self._disk, draft) if self.path else None
+        try:
+            replacements = {}
+            try:
+                for identity in self.records.keys() | records.keys():
+                    record = records.get(identity)
+                    if record == self.records.get(identity):
+                        continue
+                    if record and record.get("enabled", True):
+                        entry = packages().get(record["package"])
+                        if entry is None:
+                            raise ValueError(f"unknown installed module package: {record['package']}")
+                        if self._needs_restart(record["package"], entry):
+                            raise ValueError("restart Kayden before enabling newly installed modules")
+                        replacements[identity] = construct(record["package"], record.get("options", {}))
+                    elif identity in runtime.modules:
+                        replacements[identity] = None
+            except Exception:
+                for module in replacements.values():
+                    _stop_constructed_module(module)
+                raise
+            # swap owns cleanup after handoff, including failures before publication.
+            if replacements or bindings != runtime.bindings:
+                runtime.swap(replacements, bindings=bindings)
+            self.records = records
+            if draft is not None:
+                self._pending = draft
+                try:
+                    save_composition_document(self.path, self._disk, draft, staged=staged)
+                except Exception as error:
+                    raise RuntimeError(f"Live composition changed but was not saved: {error}. Retry save.") from error
+                self._disk, self._pending = draft, None
+            failed = [key for key, state in runtime.instance_states().items() if state == "failed"]
+            if failed:
+                raise RuntimeError(f"Composition applied, but activation failed: {failed}")
+        finally:
+            if staged:
+                Path(staged).unlink(missing_ok=True)
+
+    def _apply_selections(self, runtime, selections):
+        """Translate the existing picker form into the same staged edit path."""
         if not isinstance(selections, dict):
             raise TypeError("selections must be a mapping")
-        replacements = {}
-        updates = {}
-        try:
-            for key, selected in selections.items():
-                if key not in self.records:
-                    raise ValueError(f"unknown instance: {key}")
-                names = selected if isinstance(selected, list) else [selected]
-                if len(names) > 1:
-                    raise ValueError("select one package per instance")
-                record = self.records[key]
-                if names == ([record["package"]] if key in runtime.modules else []):
-                    continue
-                updates[key] = {**record, "enabled": bool(names)}
-                if names:
-                    updates[key]["package"] = names[0]
-                    if names[0] != record["package"] and record.get("options"):
-                        raise ValueError(
-                            f"{key}: this instance has package-specific options; "
-                            "edit its package and options in config.toml, then restart"
-                        )
-                    options = record.get("options", {}) if names[0] == record["package"] else {}
-                    replacements[key] = construct(names[0], options)
-                else:
-                    replacements[key] = None
-            if replacements:
-                runtime.swap(replacements)
-        except Exception:
-            for key, module in replacements.items():
-                if module is not runtime.modules.get(key):
-                    _stop_constructed_module(module)
-            raise
-        self.records.update(updates)
-        if self.path and updates:
-            from kayden.config import save_composition_selections
-            save_composition_selections(updates, path=self.path)
+        updates = []
+        for identity, selected in selections.items():
+            if identity not in self.records:
+                raise ValueError(f"unknown instance: {identity}")
+            names = selected if isinstance(selected, list) else [selected]
+            if len(names) > 1:
+                raise ValueError("select one package per instance")
+            record = self.records[identity]
+            if names == ([record["package"]] if identity in runtime.modules else []):
+                continue
+            updates.append({**record, "package": names[0] if names else record["package"],
+                            "enabled": bool(names)})
+        if updates:
+            return self._edit(runtime, {"revision": self._revision(runtime), "upsert": updates})

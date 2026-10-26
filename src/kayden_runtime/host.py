@@ -6,7 +6,7 @@ import threading
 from .composition import Composition, Port, Snapshot
 from .governance import Diagnostics, PermissionPrompt
 from .module import CompositionChanged
-from .permissions import InvocationContext, PermissionBroker
+from .permissions import InvocationContext, OperationDefinition, PermissionBroker
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ class Runtime:
         self._closed = False
         self._closing = False
         self._main_running = set()
+        self._activating = set()
         self._mutation_lock = threading.RLock()
 
     def __enter__(self):
@@ -111,6 +112,7 @@ class Runtime:
 
     def _activate(self, instances):
         instances = tuple(instances)
+        self._activating.update(instances)
         failures = {}
         # All ports are usable before any activation hook or task runs.
         for instance_id in instances:
@@ -138,6 +140,7 @@ class Runtime:
                 workers.append(thread)
                 thread.start()
             self._threads[instance_id] = workers
+        self._activating.difference_update(instances)
         return failures
 
     def _run_task(self, instance_id, task, owner):
@@ -166,6 +169,18 @@ class Runtime:
     def swap(self, replacements, *, bindings=None, timeout=10):
         with self._mutation_lock:
             return self._swap(replacements, bindings=bindings, timeout=timeout)
+
+    def instance_states(self):
+        """Generic lifecycle facts; registration alone is not successful activation."""
+        snapshot = self.communication.snapshot
+        return {
+            key: ("stopped" if self._closed else "stopping" if self._closing
+                  else "failed" if registration and registration.owner in self.communication._failed
+                  else "activating" if key in self._activating
+                  else "active" if self._started and registration else "prepared")
+            for key in tuple(self.modules)
+            for registration in (snapshot.modules.get(key),)
+        }
 
     def _swap(self, replacements, *, bindings=None, timeout=10):
         if not self._started or self._closing or self._closed:
@@ -288,10 +303,14 @@ class Runtime:
         if operation == "setting":
             return self.settings.get(args[0], args[1] if len(args) > 1 else None)
         if operation == "catalog":
-            return self.manager.catalog(self) if self.manager else []
+            return self.manager.catalog(self, *args, **kwargs) if self.manager else []
         if operation == "apply_composition":
             if self.manager is None:
                 raise RuntimeError("composition configuration is read-only")
+            self.permissions.require(
+                OperationDefinition("composition.edit", "Change module composition"),
+                {"change": args[0]}, InvocationContext("system"),
+            )
             return self.manager.apply(self, args[0])
         if operation == "refresh_contributions":
             return self.refresh_contributions()

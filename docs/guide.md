@@ -455,6 +455,7 @@ terminal input. No old category registry or runtime adapter is loaded.
 | memory | `continuity` | Owns active conversation, bounded working memory, and searchable historical summaries in SQLite |
 | action | `native_action` | Runs the inner model/tool loop using the core's native function-calling protocol |
 | conversation | `conversation` | Owns turn ordering, interruption, context assembly, and compaction |
+| package management | `local_packages` | Offline wheel import and unused module distribution uninstall |
 | tool catalog | `tools_service` | Exposes contributed tools through a mediated capability |
 | tools | `clock` | Exposes the current local date and time |
 | tools | `calculator` | Safely evaluates arithmetic and common mathematical functions |
@@ -530,8 +531,8 @@ runtime.swap({
 })
 ```
 
-The Qt frontend exposes the same mechanism through its **Modules** dialog. Each
-configured instance has one package selector. The menu keeps the configured
+The Qt frontend exposes the same mechanism through **Modules → Composition →
+Replace packages**. Each configured instance has one package selector. The menu keeps the configured
 package and lists installed alternatives whose manifests preserve its offered
 protocols and attributes. For example, a context-policy instance lists
 `cloud_context` and `local_context`, not speech outputs. Modules without offers
@@ -576,6 +577,45 @@ Paths are normalized before use, symlink escapes are rejected, configured roots
 cannot be moved or deleted, and hidden paths remain inaccessible unless
 `allow_hidden = true`. When using a cloud core, remember that file contents
 returned by the tool are sent to that model.
+
+## Local module library
+
+In Qt, open **Modules** to search installed modules and inspect their descriptions,
+protocols, distribution versions, and current instances. **Installed** means the
+package exists; **included** means an instance is configured; **active** means it
+has activated successfully. Missing manifests and activation failures are shown
+explicitly. Browsing does not run module constructors.
+
+Use **Add to composition** to create an instance. The composition view supports
+enabling/disabling, removing instances, replacing compatible packages, and editing
+explicit bindings. IDs remain stable across replacements. Package-specific options
+stay in config.toml. Apply rejects incompatible compositions and stale edits;
+unsaved live changes display a **Retry save** action. Do not externally edit the
+configuration while applying changes in the UI.
+
+**Import…** and **Uninstall distribution…** use the optional `kayden.local_packages`
+provider, included in new default configurations. With an older configuration,
+find **Local packages** in the installed list and add it to the composition first.
+
+- Import selects local Python `.whl` files, including any missing dependency
+  wheels. There are no automatic downloads. Existing distributions are not
+  upgraded/replaced, and source archives/direct URL or extra dependencies are
+  unsupported. Packages contain executable code; import only packages you trust.
+- Review the package plan and permission prompt. Installation uses Kayden's own
+  writable virtual environment. Restart before enabling newly installed modules.
+- **Remove from composition** removes an instance; **Uninstall** removes a whole
+  distribution and may affect several modules. Remove its configured instances
+  first. Loaded packages require a restart before uninstalling, and dependent
+  distributions block removal. User memories and credentials are retained.
+- Bundled modules share Kayden's distribution and cannot be uninstalled
+  individually. Disable/remove their instances instead.
+- `packages.install` and `packages.uninstall` ask permission by default;
+  `composition.edit` allows composition changes by default. Exact `[permissions]`
+  overrides apply. Package operations can fail partially; inspect the refreshed
+  inventory after an error rather than assuming rollback.
+
+The full browser is currently Qt-only. Its management services and the package
+protocol are available to other modules; they do not depend on chat or AI.
 
 ## Writing a Module
 

@@ -1,3 +1,5 @@
+display_name = "Exa web search"
+description = "Search the web through Exa."
 schema = 1
 package = "kayden.web_exa"
 requires = []

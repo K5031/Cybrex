@@ -1,3 +1,5 @@
+display_name = "Filesystem"
+description = "Read and modify files within configured filesystem roots."
 schema = 1
 package = "kayden.filesystem"
 requires = []

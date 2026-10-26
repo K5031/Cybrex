@@ -1,3 +1,5 @@
+display_name = "SearXNG web search"
+description = "Search the web using a SearXNG instance."
 schema = 1
 package = "kayden.web_searxng"
 requires = []

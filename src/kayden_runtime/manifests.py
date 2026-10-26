@@ -91,6 +91,10 @@ def normalize_module_manifest(data, *, package=None):
                 if (type(item["minimum"]) is not int or item["minimum"] < 0
                         or (not item["many"] and item["minimum"])):
                     raise ValueError("invalid manifest requirement minimum")
+                if item["many"]:
+                    # Group cardinality is governed solely by minimum. Keep old
+                    # manifests readable without treating an ignored flag as drift.
+                    item["optional"] = False
                 if "operations" in entry:
                     operations = entry["operations"]
                     if (not isinstance(operations, list)

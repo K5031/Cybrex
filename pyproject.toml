@@ -29,6 +29,8 @@ classifiers = [
     "Topic :: Communications :: Chat",
 ]
 dependencies = [
+    "packaging>=24",
+    "tomlkit>=0.13,<1",
     "PyJWT[crypto]",
     "requests",
     "tomli; python_version < '3.11'",
@@ -97,6 +99,7 @@ kayden = "kayden.cli:main"
 "kayden.web_searxng" = "kayden.modules.web_searxng:Module"
 "kayden.tools_service" = "kayden.modules.tools_service:Module"
 "kayden.conversation" = "kayden.modules.conversation:Module"
+"kayden.local_packages" = "kayden.modules.local_packages:Module"
 
 [project.urls]
 Homepage = "https://github.com/K5031/Kayden"

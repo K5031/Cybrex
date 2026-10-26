@@ -26,12 +26,13 @@ from kayden.protocols.tools import ToolCatalog
 from kayden.tools import tool
 from kayden_runtime import KaydenModule, Requirement, Runtime
 
-assert {'kayden.clock', 'kayden.tools_service', 'kayden.qt', 'kayden.tauri'} <= {
+assert {'kayden.clock', 'kayden.tools_service', 'kayden.qt', 'kayden.tauri', 'kayden.local_packages'} <= {
     entry.name for entry in entry_points(group='kayden.modules')
 }
 assert files('kayden.resources').joinpath('config.example.toml').is_file()
 assert files('kayden.resources').joinpath('icons/kayden.png').is_file()
 assert files('kayden.modules.qt').joinpath('view.qml').is_file()
+assert files('kayden.modules.qt').joinpath('ModuleBrowser.qml').is_file()
 assert callable(tool)
 
 class Caller(KaydenModule):
@@ -125,6 +126,8 @@ def run_with_dependencies(wheel, work):
     subprocess.run([str(python), '-I', '-c', MANIFEST_PROOF], cwd=work, check=True)
     subprocess.run([str(python), '-I', '-m', 'kayden.cli', 'module', 'check',
                     'kayden.clock'], cwd=work, check=True)
+    subprocess.run([str(python), '-I', '-m', 'kayden.cli', 'module', 'check',
+                    'kayden.local_packages'], cwd=work, check=True)
 
 
 def run_sdist(sdist, work):

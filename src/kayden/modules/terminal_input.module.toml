@@ -1,3 +1,5 @@
+display_name = "Terminal input"
+description = "Read typed input from the terminal."
 schema = 1
 package = "kayden.terminal_input"
 offers = []
@@ -10,4 +12,3 @@ attributes = {  }
 name = "conversation"
 optional = true
 many = false
-minimum = 0

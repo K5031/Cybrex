@@ -1,3 +1,5 @@
+display_name = "Web fetch"
+description = "Fetch readable text from web pages."
 schema = 1
 package = "kayden.web_fetch"
 requires = []

@@ -8,6 +8,7 @@ modules = [
     "kayden.continuity",
     "kayden.native_action",
     "kayden.tools_service",
+    "kayden.local_packages", # Optional local wheel import/uninstall service.
     "kayden.clock",
     "kayden.calculator",
     "kayden.filesystem",

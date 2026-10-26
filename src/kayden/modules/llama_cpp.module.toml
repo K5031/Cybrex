@@ -1,3 +1,5 @@
+display_name = "llama.cpp"
+description = "Run local language models using llama.cpp."
 schema = 1
 package = "kayden.llama_cpp"
 requires = []

@@ -1,3 +1,5 @@
+display_name = "Conversation"
+description = "The default conversation workflow, assembled through capability contracts."
 schema = 1
 package = "kayden.conversation"
 
@@ -27,7 +29,6 @@ attributes = {  }
 name = "action"
 optional = false
 many = false
-minimum = 0
 
 [[requires]]
 protocol = "kayden.context"
@@ -37,7 +38,6 @@ attributes = {  }
 name = "context"
 optional = false
 many = false
-minimum = 0
 
 [[requires]]
 protocol = "kayden.controls"
@@ -45,7 +45,6 @@ version = "1"
 definition = "sha256:ce3977da6dee603c7908670bd94d6a3172096d9f9f1474327792d476db0030bb"
 attributes = {  }
 name = "controls"
-optional = false
 many = true
 minimum = 0
 
@@ -57,7 +56,6 @@ attributes = {  }
 name = "core"
 optional = false
 many = false
-minimum = 0
 
 [[requires]]
 protocol = "kayden.capture"
@@ -67,7 +65,6 @@ attributes = {  }
 name = "input"
 optional = true
 many = false
-minimum = 0
 
 [[requires]]
 protocol = "kayden.memory"
@@ -77,7 +74,6 @@ attributes = {  }
 name = "memory"
 optional = false
 many = false
-minimum = 0
 
 [[requires]]
 protocol = "kayden.output"
@@ -85,6 +81,5 @@ version = "1"
 definition = "sha256:6efa3388353c562be181ab892fb454eab33cf16007653d6a01b1ab43f2d9c6ff"
 attributes = {  }
 name = "output"
-optional = false
 many = true
 minimum = 0

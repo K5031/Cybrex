@@ -1,8 +1,5 @@
-name = "qt"
-display_name = "Kayden Qt"
-entrypoint = "kayden.modules.qt:Module"
-version = "0.1.0"
-description = "Native Qt Quick desktop frontend using PySide6 and QML."
+display_name = "Qt"
+description = "Native desktop chat and local module library."
 schema = 1
 package = "kayden.qt"
 offers = []
@@ -13,7 +10,6 @@ version = "1"
 definition = "sha256:ce3977da6dee603c7908670bd94d6a3172096d9f9f1474327792d476db0030bb"
 attributes = {  }
 name = "controls"
-optional = false
 many = true
 minimum = 0
 
@@ -25,4 +21,12 @@ attributes = {  }
 name = "conversation"
 optional = false
 many = false
-minimum = 0
+
+[[requires]]
+protocol = "kayden.local_packages"
+version = "1"
+definition = "sha256:49c3801de320c7fe5312ea9c7bdcfafc6a182a5b176f94ef4be210a8ac55ffab"
+attributes = {  }
+name = "packages"
+optional = true
+many = false

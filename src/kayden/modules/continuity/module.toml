@@ -1,3 +1,5 @@
+display_name = "Continuity"
+description = "Own active context, long-term memory, and searchable history."
 schema = 1
 package = "kayden.continuity"
 requires = []

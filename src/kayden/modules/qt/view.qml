@@ -343,12 +343,10 @@ ApplicationWindow {
             }
 
             NightButton {
-                visible: root.moduleCatalog.length > 0
                 enabled: !root.busy && !root.moduleApplying
                 text: "Modules"
                 onClicked: {
-                    root.resetModuleDraft()
-                    moduleDialog.open()
+                    moduleBrowser.open()
                 }
             }
 
@@ -423,6 +421,16 @@ ApplicationWindow {
                 text: "Stop"
                 onClicked: backend.interrupt()
             }
+        }
+    }
+
+    ModuleBrowser {
+        id: moduleBrowser
+        api: backend
+        onReplacementRequested: {
+            root.moduleCatalog = moduleBrowser.inventory.replacements
+            root.resetModuleDraft()
+            moduleDialog.open()
         }
     }
 

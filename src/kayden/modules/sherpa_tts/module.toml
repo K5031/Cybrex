@@ -1,3 +1,5 @@
+display_name = "Sherpa TTS"
+description = "Speak assistant responses using local speech synthesis."
 schema = 1
 package = "kayden.sherpa_tts"
 requires = []

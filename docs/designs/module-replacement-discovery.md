@@ -2,6 +2,10 @@
 
 **Status: Implemented.** Binary execution bridges remain future work.
 
+Qt now exposes this picker within the [local module browser](local-module-browser.md).
+The broader installed library includes entries with missing or invalid manifests;
+that visibility does not change the conservative replacement rules below.
+
 ## Purpose
 
 The picker uses declared protocol compatibility to exclude unrelated packages.
@@ -40,6 +44,12 @@ attributes = { usage = "reported" }
 optional = false
 many = false
 ```
+
+Single-provider requirements serialize `optional` and omit `minimum`: false
+requires exactly one provider, true permits zero or one. Multi-provider
+requirements serialize `minimum` and omit `optional`; the minimum alone controls
+their cardinality. Older manifests with redundant fields remain readable and
+normalize to the same effective declarations.
 
 The package owns this file. The Python loader uses the installed entry point's
 module location to find `module.toml` next to a package's `__init__.py`, or

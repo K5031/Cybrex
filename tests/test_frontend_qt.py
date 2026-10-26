@@ -72,6 +72,30 @@ assert root.property("moduleDraft").toVariant()["budget"] == ["kayden.local_cont
 pickers[0].setProperty("currentIndex", 0)
 assert QMetaObject.invokeMethod(pickers[0], "activated", Q_ARG(int, 0))
 assert root.property("moduleDraft").toVariant()["ui"] == []
+
+# Exercise the local library against actual passive inventory, without executing
+# candidate constructors or needing a live conversation provider.
+import json
+inventory = manager.inventory(host)
+inventory["replacements"] = manager.catalog(host)
+inventory["package_management"] = False
+frontend._library_action = lambda *args: frontend._events.put(("library", json.dumps(inventory)))
+browser = root.findChild(QObject, "moduleBrowser")
+assert QMetaObject.invokeMethod(dialog, "close")
+assert QMetaObject.invokeMethod(browser, "open")
+bridge._poll()
+app.processEvents()
+search = root.findChild(QObject, "moduleSearch")
+results = root.findChild(QObject, "moduleResults")
+assert results.property("count") == len(inventory["packages"])
+search.setProperty("text", "local packages")
+app.processEvents()
+assert results.property("count") == 1
+search.setProperty("text", "does-not-exist-in-the-library")
+app.processEvents()
+assert results.property("count") == 0
+browser.setProperty("tab", 1)
+app.processEvents()
 '''
         env = os.environ.copy()
         env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")

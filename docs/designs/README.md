@@ -9,6 +9,7 @@ section is explicitly marked **Proposed**.
 - [Module source dependency boundary](module-source-dependencies.md)
 - [Module communication architecture](module-communication.md)
 - [Module replacement discovery](module-replacement-discovery.md)
+- [Local module browser](local-module-browser.md)
 - [Capability composition design record](capability-composition.md)
 - [Frontend API and contributions](frontend-api-and-contributions.md)
 - [Removing frontend-specific host wiring](remove-frontend-host-special-cases.md)

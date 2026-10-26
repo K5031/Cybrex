@@ -265,3 +265,95 @@ def _write_composition_selections(target, result, updates):
     finally:
         if temporary_path and os.path.exists(temporary_path):
             os.unlink(temporary_path)
+
+
+def composition_document(original, records, bindings):
+    """Edit complete compositions with TOML's comments and unrelated settings intact."""
+    import tomlkit
+    document = tomlkit.parse(original)
+    entries = document.get("modules", [])
+    old = {module_instance_id(entry): entry for entry in entries}
+
+    def update_table(table, record, *, instance=False):
+        if instance and "id" not in table and record.get("id") == record.get("package"):
+            record = {key: value for key, value in record.items() if key != "id"}
+        for key in list(table):
+            if key not in record:
+                del table[key]
+        for key, value in record.items():
+            if isinstance(value, dict) and isinstance(table.get(key), (tomlkit.items.Table, tomlkit.items.InlineTable)):
+                update_table(table[key], value)
+            elif key not in table or table[key] != value:
+                table[key] = value
+        return table
+
+    if isinstance(entries, tomlkit.items.Array):
+        # Keep the compact array itself: replacing it would discard its notes,
+        # including commented-out optional modules in the default configuration.
+        for index in range(len(entries) - 1, -1, -1):
+            identity = module_instance_id(entries[index])
+            if identity not in records:
+                del entries[index]
+            else:
+                record = records[identity]
+                previous = entries[index]
+                if {**normalize_module_entry(previous), "id": identity} != record:
+                    table = previous if isinstance(previous, tomlkit.items.InlineTable) else tomlkit.inline_table()
+                    entries[index] = update_table(table, record, instance=True)
+        for identity, record in records.items():
+            if identity not in old:
+                entries.append(update_table(tomlkit.inline_table(), record, instance=True))
+    else:
+        array = tomlkit.aot()
+        for identity, record in records.items():
+            previous = old.get(identity)
+            table = previous if isinstance(previous, tomlkit.items.Table) else tomlkit.table()
+            array.append(update_table(table, record, instance=True))
+        document["modules"] = array if records else []
+    if dict(document.get("bindings", {})) != bindings:
+        if "bindings" not in document:
+            document["bindings"] = tomlkit.table()
+        update_table(document["bindings"], bindings)
+    result = tomlkit.dumps(document)
+    parsed = tomllib.loads(result)
+    saved = {module_instance_id(item): {**normalize_module_entry(item), "id": module_instance_id(item)}
+             for item in parsed["modules"]}
+    if saved != records:
+        raise ValueError("composition configuration could not be serialized")
+    return result
+
+
+def stage_composition_document(path, original, result):
+    """Write and fsync a prospective configuration before touching live modules."""
+    from pathlib import Path
+    path = Path(path)
+    if path.read_text() != original:
+        raise ValueError("config.toml changed externally; restart to reconcile it")
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                         prefix=".config.", suffix=".tmp", delete=False) as target:
+            temporary_path = target.name
+            target.write(result)
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(temporary_path, path.stat().st_mode)
+        return temporary_path
+    except Exception:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
+        raise
+
+
+def save_composition_document(path, original, result, *, staged=None):
+    """Publish a staged configuration, refusing an external edit."""
+    from pathlib import Path
+    path = Path(path)
+    staged = staged or stage_composition_document(path, original, result)
+    try:
+        if path.read_text() != original:
+            raise ValueError("config.toml changed externally; restart to reconcile it")
+        os.replace(staged, path)
+    finally:
+        if os.path.exists(staged):
+            os.unlink(staged)

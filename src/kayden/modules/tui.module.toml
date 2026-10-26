@@ -1,3 +1,5 @@
+display_name = "Tui"
+description = "A dependency-free, full-screen terminal frontend."
 schema = 1
 package = "kayden.tui"
 offers = []
@@ -8,7 +10,6 @@ version = "1"
 definition = "sha256:ce3977da6dee603c7908670bd94d6a3172096d9f9f1474327792d476db0030bb"
 attributes = {  }
 name = "controls"
-optional = false
 many = true
 minimum = 0
 
@@ -20,4 +21,3 @@ attributes = {  }
 name = "conversation"
 optional = false
 many = false
-minimum = 0

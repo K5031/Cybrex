@@ -1,4 +1,5 @@
 import signal
+import json
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -23,6 +24,9 @@ class FrontendBridge(QObject):
     modelReceived = Signal(str, str)
     modulesReceived = Signal("QVariantList")
     modulesBusyReceived = Signal(bool, str)
+    libraryReceived = Signal(str)
+    libraryBusy = Signal(bool, str)
+    libraryInspected = Signal(str)
     controlsReceived = Signal("QVariantList")
     permissionRequested = Signal(str, str, str, str, str)
 
@@ -99,6 +103,19 @@ class FrontendBridge(QObject):
         except Exception as error:
             self.modulesBusyReceived.emit(False, str(error))
 
+    @Slot(str, str)
+    def libraryAction(self, action, serialized):
+        try:
+            payload = json.loads(serialized)
+            if not isinstance(payload, dict):
+                raise ValueError("library arguments must be an object")
+            if "paths" in payload:
+                payload["paths"] = [QUrl(path).toLocalFile() if path.startswith("file:") else path
+                                    for path in payload["paths"]]
+            self._frontend._library_action(action, payload)
+        except Exception as error:
+            self.libraryBusy.emit(False, str(error))
+
     @Slot(str, "QVariant")
     def invokeControl(self, control_id, value):
         try:
@@ -160,6 +177,12 @@ class FrontendBridge(QObject):
                 self.modulesReceived.emit(value)
             elif kind == "modules_busy":
                 self.modulesBusyReceived.emit(*value)
+            elif kind == "library":
+                self.libraryReceived.emit(value)
+            elif kind == "library_busy":
+                self.libraryBusy.emit(*value)
+            elif kind == "library_inspected":
+                self.libraryInspected.emit(value)
             elif kind == "controls":
                 self.controlsReceived.emit(value)
             elif kind == "permission":

@@ -34,7 +34,7 @@ def manifest_path(entry):
             else source.with_name(source.stem + ".module.toml"))
 
 
-def read_manifest(entry):
+def read_manifest(entry, *, descriptive=False):
     path = manifest_path(entry)
     if path is None or not path.exists():
         return None
@@ -45,7 +45,14 @@ def read_manifest(entry):
     data = tomllib.loads(raw.decode("utf-8"))
     if "entrypoint" in data and data["entrypoint"] != entry.value:
         raise ValueError(f"manifest entrypoint differs from installed entry point: {entry.name}")
-    return normalize_module_manifest(data, package=entry.name)
+    normalized = normalize_module_manifest(data, package=entry.name)
+    if descriptive:
+        label = data.get("display_name", data.get("name", entry.name))
+        description = data.get("description", "")
+        if not isinstance(label, str) or not isinstance(description, str):
+            raise ValueError("manifest display_name and description must be text")
+        return {**normalized, "display_name": label, "description": description}
+    return normalized
 
 
 def manifest_toml(manifest):
@@ -67,5 +74,6 @@ def manifest_toml(manifest):
     for kind in ("offers", "requires"):
         for entry in manifest[kind]:
             lines.extend(("", f"[[{kind}]]"))
-            lines.extend(f"{key} = {value(part)}" for key, part in entry.items())
+            irrelevant = ("optional" if entry["many"] else "minimum") if kind == "requires" else None
+            lines.extend(f"{key} = {value(part)}" for key, part in entry.items() if key != irrelevant)
     return "\n".join(lines) + "\n"

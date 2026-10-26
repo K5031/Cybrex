@@ -1,3 +1,5 @@
+display_name = "Whisper"
+description = "Continuously listen and transcribe microphone input."
 schema = 1
 package = "kayden.whisper"
 
@@ -15,4 +17,3 @@ attributes = {  }
 name = "conversation"
 optional = true
 many = false
-minimum = 0

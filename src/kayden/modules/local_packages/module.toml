@@ -1,0 +1,11 @@
+display_name = "Local packages"
+description = "Import local Python wheels and uninstall unused module distributions."
+schema = 1
+package = "kayden.local_packages"
+requires = []
+
+[[offers]]
+protocol = "kayden.local_packages"
+version = "1"
+definition = "sha256:49c3801de320c7fe5312ea9c7bdcfafc6a182a5b176f94ef4be210a8ac55ffab"
+attributes = {  }

@@ -32,6 +32,7 @@ from kayden.protocols.presentation import (
 from kayden.support.widget_commands import ApplyModuleSelections, InvokeControl
 from kayden_runtime import KaydenModule, Requirement
 from kayden.protocols.conversation import Conversation, Controls
+from kayden.protocols.packages import LocalPackages
 from kayden.support.conversation_attachments import (
     frontend_task, presentation_composition_subscription, presentation_subscription,
 )
@@ -45,8 +46,9 @@ class Module(KaydenModule):
 
     communication_mode = "dynamic"
     requirements = {"conversation": Requirement(Conversation),
-                    "controls": Requirement(Controls, many=True)}
-    host_services = frozenset({"apply_composition", "refresh_contributions"})
+                    "controls": Requirement(Controls, many=True),
+                    "packages": Requirement(LocalPackages, optional=True)}
+    host_services = frozenset({"catalog", "apply_composition", "refresh_contributions"})
 
     def subscriptions(self):
         def connection():
@@ -87,6 +89,66 @@ class Module(KaydenModule):
         self._tool_group_id = 0
         self._api = None
         self._unsubscribe = None
+        self._library_lock = threading.Lock()
+        self._library_inventory = None
+        self._library_thread = None
+
+    def _library_action(self, action, payload):
+        if self._closed.is_set():
+            return
+        if not self._library_lock.acquire(blocking=False):
+            return
+        self._events.put(("library_busy", (True, "")))
+
+        def work():
+            message = ""
+            try:
+                if action == "apply":
+                    self._port.host("apply_composition", payload)
+                elif action in {"inspect", "install", "uninstall"}:
+                    if not self._port.available("packages"):
+                        raise ValueError("Add and enable kayden.local_packages in the composition to manage packages")
+                    result = self._port.call("packages", action, **payload)
+                    if action == "inspect":
+                        self._events.put(("library_inspected", json.dumps(result)))
+                    else:
+                        message = result["message"]
+                elif action != "refresh":
+                    raise ValueError("unknown library operation")
+            except Exception as error:
+                message = str(getattr(error, "payload", error))
+            finally:
+                try:
+                    inventory = self._port.host("catalog", view="inventory")
+                    if not isinstance(inventory, dict):
+                        raise ValueError("module management is unavailable in this host")
+                    inventory["package_management"] = self._port.available("packages")
+                    inventory["replacements"] = self._port.host("catalog")
+                    self._library_inventory = inventory
+                    self.configure_modules(inventory["replacements"], self._apply_library_selections)
+                    self._events.put(("library", json.dumps(inventory)))
+                except Exception as error:
+                    message = message or str(error)
+                self._events.put(("library_busy", (False, message)))
+                self._library_lock.release()
+
+        self._library_thread = threading.Thread(target=work, name="kayden-module-library", daemon=True)
+        self._library_thread.start()
+
+    def _apply_library_selections(self, selections):
+        inventory = self._library_inventory
+        updates = []
+        for record in inventory["instances"]:
+            if record["id"] not in selections:
+                continue
+            names = selections[record["id"]]
+            updates.append({"id": record["id"], "package": names[0] if names else record["package"],
+                            "enabled": bool(names), "options": record.get("options", {})})
+        try:
+            self._port.host("apply_composition", {"format": "edits", "revision": inventory["revision"],
+                                                  "upsert": updates})
+        finally:
+            self._library_action("refresh", {})
 
     def _accept_event(self, event) -> None:
         if isinstance(event, IdentityConfigured):
@@ -403,7 +465,10 @@ class Module(KaydenModule):
 
         def apply():
             try:
-                self._on_modules_apply(normalized)
+                if self._library_inventory is not None:
+                    self._apply_library_selections(normalized)
+                else:
+                    self._on_modules_apply(normalized)
             except Exception as error:
                 self._events.put(("modules_busy", (False, str(error))))
             else:
@@ -465,8 +530,17 @@ class Module(KaydenModule):
                     ) from error
                 raise
             run_qt(self)
-            if self._module_change_thread and self._module_change_thread.is_alive():
-                self._module_change_thread.join()
+            # Closing while a package request awaits approval must release the
+            # prompt before joining workers. The outer attachment also disconnects
+            # idempotently; it cannot do so until run() returns.
+            if getattr(self, "_port", None) is not None:
+                try:
+                    self._port.call("conversation", "disconnect")
+                except RuntimeError:
+                    pass
+            for thread in (self._module_change_thread, self._library_thread):
+                if thread and thread.is_alive():
+                    thread.join()
         finally:
             self._unsubscribe()
             self._unsubscribe = None

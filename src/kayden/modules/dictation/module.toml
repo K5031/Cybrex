@@ -1,3 +1,5 @@
+display_name = "Dictation"
+description = "Capture push-to-talk speech as an editable transcript."
 schema = 1
 package = "kayden.dictation"
 requires = []

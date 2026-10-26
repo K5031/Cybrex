@@ -1,3 +1,5 @@
+display_name = "Local context"
+description = "Manage context limits using local token estimates."
 schema = 1
 package = "kayden.local_context"
 
@@ -15,4 +17,3 @@ attributes = { "usage" = "self" }
 name = "inference"
 optional = false
 many = false
-minimum = 0
