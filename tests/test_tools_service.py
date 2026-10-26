@@ -1,14 +1,27 @@
 import pytest
 
 from helpers import tool_session
-from kayden.modules.conversation.controls import ToolContribution
-from kayden.modules.conversation.components import ToolInterface
+from kayden.support.tool_registration import ToolContribution
 from kayden_runtime import KaydenModule, offer
-from kayden.modules.tools_service.protocols import ToolProvider
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import default_operation, tool_contributions
 from kayden_runtime.permissions import OperationDefinition
 
 
-class Tool(ToolInterface):
+class Tool(KaydenModule):
+    def offers(self):
+        return (offer(ToolProvider, self),)
+
+    def contributions(self):
+        return tool_contributions(__name__, self.schemas(), self.execute,
+                                  operation=self.operation, describe=self.describe_activity)
+
+    def operation(self, name, arguments):
+        return default_operation(name, arguments)
+
+    def describe_activity(self, name, arguments, state, result=None):
+        return None
+
     def __init__(self, name="echo", result="ok", error=None):
         self.name, self.result, self.error = name, result, error
         self.stopped = False

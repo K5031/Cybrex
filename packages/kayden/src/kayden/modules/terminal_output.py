@@ -1,7 +1,11 @@
-from kayden.modules.conversation.components import OutputInterface
+from kayden_runtime import KaydenModule
+from kayden.support.conversation_attachments import output_offer
 
 
-class Module(OutputInterface):
+class Module(KaydenModule):
+    def offers(self):
+        return (output_offer(self.send, self.status, self.interrupt, self.flush),)
+
     def __init__(self):
         self._at_line_start = True
 

@@ -3,7 +3,6 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from kayden.modules.conversation.components import ManualInputInterface
 from kayden.modules.dictation import Module
 from kayden.modules.dictation.capture import AudioCapture
 from kayden.modules.dictation.transcriber import FasterWhisperTranscriber
@@ -72,7 +71,7 @@ class DictationTests(unittest.TestCase):
         transcriber = _Transcriber()
         module = Module(capture=capture, transcriber=transcriber)
 
-        self.assertIsInstance(module, ManualInputInterface)
+        self.assertEqual(module.offers()[0].contract.id, "kayden.capture")
         self.assertEqual(module.capture_label, "Mic")
         module.start_capture()
         self.assertEqual(module.finish_capture(), "spoken words")

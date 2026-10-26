@@ -4,7 +4,7 @@ from typing import Protocol
 import pytest
 from kayden_runtime import DataSubscription, Event, Offer, Requirement, Runtime, protocol, request
 from helpers import ControlModule, ControlConsumer
-from kayden.modules.conversation.controls import ControlContribution
+from kayden.support.control_registration import ControlContribution
 
 
 @protocol(name="example.echo", version="1")

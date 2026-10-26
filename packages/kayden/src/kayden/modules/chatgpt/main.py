@@ -6,8 +6,9 @@ from typing import Callable, Iterator
 
 import requests
 
-from kayden.modules.conversation.events import CoreEvent, CoreTextDelta, CoreToolCall, CoreUsage
-from kayden.modules.conversation.components import CoreInterface
+from kayden.protocols.events import CoreEvent, CoreTextDelta, CoreToolCall, CoreUsage
+from kayden_runtime import KaydenModule
+from kayden.support.inference_registration import inference_offer
 from kayden.support.logging import get_logger
 from kayden.modules.chatgpt.auth import ChatGPTAuth, ChatGPTAuthError, RESOURCE
 
@@ -35,11 +36,19 @@ def _response_error(event: dict) -> tuple[str, str]:
     )
 
 
-class Module(CoreInterface):
+class Module(KaydenModule):
     """Use a ChatGPT Plus/Pro plan through OpenAI's supported OAuth route."""
 
     runtime_kind = "cloud"
     reports_usage = True
+
+    def offers(self):
+        return (inference_offer(
+            self.stream, self.interrupt, lambda: self.model,
+            get_display_name=lambda: self.model_display_name,
+            available_models=self.available_models, select_model=self.select_model,
+            reports_usage=self.reports_usage,
+        ),)
 
     def __init__(self, model=None, auth=None, session=None, **kwargs):
         self.log = get_logger("ChatGPT")

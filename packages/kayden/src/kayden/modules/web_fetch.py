@@ -5,7 +5,9 @@ from urllib.parse import urljoin, urlparse, urlunparse
 
 import requests
 
-from kayden.modules.conversation.components import ToolInterface
+from kayden_runtime import KaydenModule, offer
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import tool_contributions
 
 MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
 MAX_TEXT_CHARS = 50_000
@@ -77,7 +79,14 @@ def _validate_public_url(url: str) -> None:
             raise ValueError("private or local URLs are not accessible")
 
 
-class Module(ToolInterface):
+class Module(KaydenModule):
+    def offers(self):
+        return (offer(ToolProvider, self),)
+
+    def contributions(self):
+        return tool_contributions(__name__, self.schemas(), self.execute,
+                                  describe=self.describe_activity)
+
     def __init__(self):
         self._session = requests.Session()
 

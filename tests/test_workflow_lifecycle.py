@@ -8,25 +8,43 @@ from helpers import ControlModule, ControlConsumer, control_connection
 
 import pytest
 
-from kayden.modules.conversation.controls import ControlContribution
-from kayden.modules.conversation.events import TextDelta, ToolFinished, ToolResult, ToolStarted, UsageReported
-from kayden.modules.conversation.frontend import (
-    ApplyModuleSelections, AssistantText, InvokeControl, SelectModel, StatusChanged,
-    SubmitMessage, ToolActivityFinished, ToolActivityStarted, TurnFinished, UserMessage,
+from kayden.support.control_registration import ControlContribution
+from kayden.protocols.events import TextDelta, ToolFinished, ToolResult, ToolStarted, UsageReported
+from kayden.application.frontend import (
+    ApplyModuleSelections, InvokeControl, PermissionRequested, ResolvePermission,
+    SelectModel, StatusChanged,
+    SubmitMessage, ToolActivityFinished, ToolActivityStarted, TurnFinished,
 )
-from kayden.modules.conversation.components import (
-    ActionInterface, ContextPolicyInterface, CoreInterface, FrontendInterface,
-    InputInterface, MemoryInterface, MemoryView, OutputInterface,
+from kayden_runtime import DataSubscription, KaydenModule, Requirement
+from kayden.protocols.inference import Inference
+from kayden.support.inference_registration import inference_offer
+from kayden.support.context_registration import (
+    context_offer, estimate_tokens, retained_message_count, within_token_budget,
 )
-from kayden_runtime import KaydenModule
+from kayden.support.memory_registration import memory_offer
+from kayden.protocols.memory_types import ConsolidationResult, MemoryView
+from kayden.support.turn_registration import turn_offer
+from kayden.protocols.tools import ToolCatalog
+from kayden.protocols.conversation import Conversation as ConversationProtocol, Controls
+from kayden.support.conversation_attachments import (
+    frontend_task, input_task, output_offer, presentation_composition_subscription, presentation_subscription,
+)
 from kayden.modules.conversation import Module as Conversation
 from kayden.modules.tools_service import Module as ToolService
 from kayden.application.configuration import CompositionManager
 from kayden.application.host import Runtime
+from kayden_runtime.permissions import InvocationContext, OperationDefinition
 
 
-class Core(CoreInterface):
+class Core(KaydenModule):
     reports_usage = True
+
+    def offers(self):
+        return (inference_offer(
+            self.stream, self.interrupt, lambda: self.model,
+            available_models=self.available_models, select_model=self.select_model,
+            reports_usage=self.reports_usage,
+        ),)
 
     def __init__(self, model="old"):
         self.model, self.interruptions, self.stopped = model, 0, False
@@ -49,8 +67,26 @@ class Core(CoreInterface):
         self.stopped = True
 
 
-class Context(ContextPolicyInterface):
+class Context(KaydenModule):
     usage_mode = "reported"
+    keep_recent_messages = 12
+
+    @property
+    def requirements(self):
+        return {"inference": Requirement(Inference, attributes={"usage": self.usage_mode})}
+
+    def offers(self):
+        return (context_offer(
+            prepare=self.prepare, needs_compaction=self.needs_compaction,
+            retained_message_count=self.retained_message_count,
+            estimate_tokens=self.estimate_tokens, within_token_budget=self.within_token_budget,
+            compacted=self.compacted, report_usage=self.report_usage, reset=self.reset,
+            configuration=lambda: {
+                "usage_mode": self.usage_mode, "keep_recent_messages": self.keep_recent_messages,
+                "summary_target_tokens": None, "durable_memory_tokens": None,
+                "historical_summary_tokens": None,
+            },
+        ),)
 
     def __init__(self):
         self.reported = []
@@ -58,11 +94,37 @@ class Context(ContextPolicyInterface):
     def prepare(self, view):
         return view.messages
 
-    def report_usage(self, tokens):
-        self.reported.append(tokens)
+    def report_usage(self, prompt_tokens):
+        self.reported.append(prompt_tokens)
+
+    def needs_compaction(self, view):
+        return False
+
+    def retained_message_count(self, view):
+        return retained_message_count(view, self.keep_recent_messages)
+
+    estimate_tokens = staticmethod(estimate_tokens)
+
+    def within_token_budget(self, text, limit):
+        return within_token_budget(self.estimate_tokens, text, limit)
+
+    def compacted(self, view):
+        pass
+
+    def reset(self):
+        pass
 
 
-class Memory(MemoryInterface):
+class Memory(KaydenModule):
+    def offers(self):
+        return (memory_offer(
+            append=self.append, recall=self.recall, view=self.view,
+            recent=self.recent, plan_compaction=self.plan_compaction,
+            prepare_compaction=self.prepare_compaction,
+            parse_compaction=self.parse_compaction,
+            commit_compaction=self.commit_compaction,
+        ),)
+
     def __init__(self, messages=()):
         self.messages, self.recorded, self.queries = deepcopy(list(messages)), [], []
 
@@ -77,8 +139,30 @@ class Memory(MemoryInterface):
         self.queries.append(query)
         return ""
 
+    def recent(self, limit=50):
+        return self.messages[-limit:]
 
-class Action(ActionInterface):
+    def plan_compaction(self, keep_recent):
+        return None
+
+    def prepare_compaction(self, plan, summary_target_tokens=None,
+                           memory_target_tokens=None, historical_target_tokens=None,
+                           retry_reason=None):
+        return []
+
+    def parse_compaction(self, output):
+        return ConsolidationResult(summary=output.strip())
+
+    def commit_compaction(self, plan, result):
+        return False
+
+
+class Action(KaydenModule):
+    requirements = {"inference": Requirement(Inference), "tools": Requirement(ToolCatalog)}
+
+    def offers(self):
+        return (turn_offer(self.run, lambda: self._port),)
+
     def __init__(self):
         self.calls = []
 
@@ -91,7 +175,22 @@ class Action(ActionInterface):
         yield TextDelta("world")
 
 
-class UI(FrontendInterface):
+class UI(KaydenModule):
+    communication_mode = "dynamic"
+    requirements = {"conversation": Requirement(ConversationProtocol),
+                    "controls": Requirement(Controls, many=True)}
+    host_services = frozenset({"apply_composition", "refresh_contributions"})
+
+    def subscriptions(self):
+        def connection():
+            return getattr(self, "_connection", None)
+        return (presentation_subscription(connection),
+                presentation_composition_subscription(lambda: self._port, connection))
+
+    def tasks(self):
+        return (frontend_task(self._port, self.run, None,
+                              lambda connection: setattr(self, "_connection", connection)),)
+
     def __init__(self, script=None):
         self.script, self.events = script, []
         self.condition = threading.Condition()
@@ -171,6 +270,57 @@ def test_model_selection_routes_through_workflow_contract():
         assert core.model == "new"
 
 
+def test_permission_prompt_round_trips_through_conversation_protocol():
+    result = []
+    operation = OperationDefinition("test.confirm", "Confirm", default_decision="ask")
+
+    def interact(ui, api):
+        worker = threading.Thread(target=lambda: result.append(
+            host.permissions.authorize(operation, {"target": "one"}, InvocationContext("model"))
+        ))
+        worker.start()
+        try:
+            ui.wait_for(PermissionRequested)
+            prompt = next(event for event in ui.events if isinstance(event, PermissionRequested))
+            assert prompt.arguments == {"target": "one"}
+            api.send(ResolvePermission(prompt.request_id, True))
+        finally:
+            worker.join(1)
+        assert not worker.is_alive()
+
+    with host_for(UI(interact)) as host:
+        host.run()
+    assert result == [True]
+
+
+def test_headless_module_consumes_conversation_updates_with_ordinary_subscription():
+    finished = threading.Event()
+    received = []
+
+    class Observer(KaydenModule):
+        communication_mode = "dynamic"
+        requirements = {"conversation": Requirement(ConversationProtocol)}
+
+        def subscriptions(self):
+            def receive(envelope):
+                received.append(envelope["payload"])
+                if envelope["payload"]["type"] == "TurnFinished":
+                    finished.set()
+            return (DataSubscription("conversation", "updates", receive),)
+
+    modules = {
+        "observer": Observer(), "model": Core(), "context": Context(),
+        "memory": Memory(), "action": Action(), "tools": ToolService(),
+        "workflow": Conversation(),
+    }
+    with Runtime(modules) as host:
+        port = host.communication.port("observer")
+        port.call("conversation", "connect")
+        port.call("conversation", "submit", message="question")
+        assert finished.wait(2)
+    assert any(item["type"] == "AssistantText" for item in received)
+
+
 def test_new_submission_interrupts_then_queues_next_turn():
     started = threading.Event()
 
@@ -209,7 +359,12 @@ def _wait_for_cancel(cancel):
     return cancel()
 
 
-class SpeechInput(InputInterface):
+class SpeechInput(KaydenModule):
+    requirements = {"conversation": Requirement(ConversationProtocol, optional=True)}
+
+    def tasks(self):
+        return (input_task(self._port, self.get_input),)
+
     def __init__(self):
         self.values = queue.Queue()
         self.stopped = False
@@ -228,7 +383,11 @@ class SpeechInput(InputInterface):
         self.values.put(None)
 
 
-class Output(OutputInterface):
+class Output(KaydenModule):
+    def offers(self):
+        return (output_offer(self.send, lambda message: None,
+                             self.interrupt, self.flush),)
+
     def __init__(self):
         self.events, self.stopped = [], False
 
@@ -294,10 +453,10 @@ def test_ui_connections_can_detach_and_reattach_without_owning_host():
     with host_for(ui) as host:
         host.run()
         assert host.modules["workflow"].is_running
-        assert not host._connections
+        assert ui._connection is None
         host.run()
         assert host.modules["workflow"].is_running
-        assert not host._connections
+        assert ui._connection is None
 
 
 def test_swap_waits_for_whole_turn_before_stopping_inference():

@@ -608,29 +608,46 @@ their registrations are declared in `[project.entry-points."kayden.modules"]`
 in `packages/kayden/pyproject.toml`, without a hardcoded runtime catalogue. Reinstall the package
 after changing entry-point metadata (`python -m pip install -e ./packages/kayden` for development).
 
-Existing interface helpers are optional conveniences for the standard assistant
-contracts. A frontend can use one to receive the stable API and declare its
-conversation requirement and main-thread task:
+Frontends are ordinary modules. They declare requirements and subscriptions,
+then run a platform event loop as an owned task. The same pattern works for a
+terminal, desktop, or headless consumer:
 
 ```python
-from kayden.modules.conversation.frontend import AssistantText, SubmitMessage
-from kayden.modules.conversation.components import FrontendInterface
+from kayden_runtime import (
+    CompositionSubscription, DataSubscription, KaydenModule, Requirement, Task,
+)
+from kayden.protocols.conversation import Conversation
 
-class Module(FrontendInterface):
-    frontend_api_version = 1
+class Module(KaydenModule):
+    communication_mode = "dynamic"
+    requirements = {"conversation": Requirement(Conversation)}
 
-    def run(self, api):
-        unsubscribe = api.subscribe(self.handle_event)
+    def subscriptions(self):
+        return (
+            DataSubscription("conversation", "updates", self.on_update),
+            CompositionSubscription(lambda event: self._port.call("conversation", "connect")),
+        )
+
+    def tasks(self):
+        return (Task(self.run, main_thread=True, stop=self.stop),)
+
+    def run(self):
+        self._port.call("conversation", "connect")
         try:
-            # A UI action sends a typed command:
-            api.send(SubmitMessage("hello"))
             self.run_platform_event_loop()
         finally:
-            unsubscribe()
+            self._port.call("conversation", "disconnect")
 
-    def handle_event(self, event):
-        if isinstance(event, AssistantText):
-            self.append_text(event.text)
+    def send_message(self, text):
+        self._port.call("conversation", "submit", message=text)
+
+    def on_update(self, envelope):
+        event = envelope["payload"]
+        if event["type"] == "AssistantText":
+            self.append_text(event["data"]["text"])
+
+    def stop(self):
+        self.stop_platform_event_loop()
 ```
 
 A module may be one file, or a package whose `main.py` implements `Module` and
@@ -641,58 +658,61 @@ category folders. Configs use canonical names such as `kayden.chatgpt` and
 
 Modules can also expose optional controls without importing a frontend or
 expanding their category interface. The module owns the state and handler;
-frontends only render the descriptor and send its ID back through the API:
+frontends only render the descriptor and send its ID back through their local
+widget session:
 
 ```python
-from kayden_runtime import offer
-from kayden.modules.conversation.controls import ControlContribution
-from kayden.modules.conversation.protocols import Controls
+from kayden_runtime import Contribution, OperationDefinition, offer
+from kayden.protocols.conversation import Controls
 
 def offers(self):
     return (offer(Controls, self),)
 
 def contributions(self):
-    return [ControlContribution(
-        id="input.example.mute",
-        label="Mute microphone",
-        kind="toggle",
-        value=self.muted,
-        invoke=self.set_muted,
-    ).registration()]
+    return [Contribution(
+        Controls, "controls", "input.example.mute",
+        {"id": "input.example.mute", "label": "Mute microphone",
+         "kind": "toggle", "value": self.muted, "enabled": True,
+         "icon": None, "placement": "composer", "options": []},
+        {"invoke": self.set_muted},
+        policies={"invoke": OperationDefinition(
+            "control.input.example.mute", "Mute microphone")},
+    )]
 ```
 
 The runtime prefixes local control IDs with their configured instance ID and
-validates and routes them,
-refreshes their authoritative state after invocation, and removes displaced
-modules' controls during a hot swap. Built-in frontends can render `button` and
+validates and routes them. The attachment refreshes authoritative descriptors
+after invocation, and the runtime removes displaced modules' controls during a
+hot swap. Built-in frontends can render `button` and
 `toggle` controls without knowing which module supplied them. This is the first
 typed contribution point; richer settings and panels can be added later without
-turning `FrontendInterface` into a list of every Kayden feature.
+expanding every frontend's command API for each new feature.
 
-## Standard Assistant Helpers
+## Assistant Protocol Helpers
 
-These optional helpers declare the standard capabilities and supply default
-behavior. They live in `modules/conversation/components.py` as optional bundled
-application conveniences. Their DTOs remain local; public module boundaries
-exchange validated data. The host accepts plain modules without inheriting them.
+Bundled protocol specifications and passive payload types live in
+`kayden/protocols/`, separate from executable `kayden/modules/`. Third-party
+modules may publish their own protocols or independently declare equivalent
+ones; the runtime has no catalogue of allowed protocols. Module authors use
+the same runtime declarations for bundled and independently defined protocols.
+The `kayden/support/` conversions are implementation code used by bundled
+modules, not a separate public API.
 
-- `FrontendInterface` — owns the platform event loop and communicates only through typed `FrontendAPI` commands and events
-- `InputInterface` — optional streaming auxiliary input such as always-listening Whisper
-- `ManualInputInterface` — explicit start/finish/cancel capture that returns an editable frontend draft
-- `OutputInterface` — optional auxiliary output such as Sherpa-ONNX
-- `CoreInterface` — `stream(messages, tools=None, should_interrupt=None) -> Iterator[CoreEvent]`, `interrupt()`
-- `ContextPolicyInterface` — selects model-visible messages and owns token-budget/compaction policy, without owning storage
-- `MemoryInterface` — `append`, `recall`, `view`, recent history, and race-safe compaction planning/commit; tools are contributions
-- `ToolInterface` — `schemas() -> list[dict]` returns function definitions; `execute(name, arguments) -> str` validates and runs a tool; optional `describe_activity(...)` supplies frontend-neutral status text
-- `ActionInterface` — `run(turn, runtime_port, should_interrupt=None) -> Iterator[ActionEvent]` defines how the model uses tools
+The optional in-process `WidgetSession` is a local helper in
+`kayden/support/widget_session.py`; its command/event data types live in
+`kayden/application/frontend.py`. It is created by the frontend task, not the
+host. All module communication uses ordinary ports, requirements, offers,
+contributions, and subscriptions.
+Modules import no sibling executable module packages.
 
 ## Actions and Tools
 
 An action module is a strategy for using tools. It owns the inner model/tool loop: make one model request, execute requested tools through the tool service, return their results to the model, and continue until the model produces a final response. The built-in `native_action` strategy uses the core's native function-calling protocol.
 
-A tool module directly under `packages/kayden/src/kayden/modules/` can use `ToolInterface` to turn
-`schemas()` and `execute()` into tool contributions. Optional `describe_activity()`
-provides human-readable status text. Memory and other modules can contribute tools
+A tool module directly under `packages/kayden/src/kayden/modules/` can offer
+`ToolProvider` and use `tool_contributions()` with its schemas and execution
+callback. Optional activity descriptions provide human-readable status text.
+Memory and other modules can contribute tools
 through the same mechanism. The ordinary tool-service module combines schemas,
 rejects ambiguous tool names, and routes invocation through the host permission
 broker. See `packages/kayden/src/kayden/modules/clock.py` for a minimal tool example.

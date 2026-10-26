@@ -323,7 +323,7 @@ def test_stream_close_still_runs_if_stop_raises():
 
 def test_output_offer_works_through_runtime_without_special_routing():
     from kayden_runtime import KaydenModule, Requirement, Runtime
-    from kayden.modules.conversation.protocols import Output
+    from kayden.protocols.conversation import Output
 
     class Consumer(KaydenModule):
         requirements = {"speech": Requirement(Output)}

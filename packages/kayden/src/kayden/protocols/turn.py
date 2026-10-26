@@ -1,8 +1,8 @@
 """Default turn executor's stream contract."""
 from typing import Iterator, Literal, Protocol, TypedDict
 from kayden_runtime import Data, protocol, stream
-from kayden.modules.chatgpt.protocols import Usage
-from kayden.modules.tools_service.protocols import Result
+from kayden.protocols.inference import Usage
+from kayden.protocols.tools import Result
 
 
 class Text(TypedDict):

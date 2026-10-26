@@ -13,9 +13,10 @@ provider or active instance. A module may independently define, implement,
 provide or require several protocols. None is a predefined runtime category.
 
 The existing resolver, ports, activity scopes, owner generations, permissions,
-tasks and safe-boundary swaps remain the foundation. Application protocols live
-in passive `protocols.py` files owned by bundled modules. Optional private DTO and
-provider helpers remain application-side. Host/frontend and assistant-default
+tasks and safe-boundary swaps remain the foundation. Bundled application
+protocols live in passive `kayden/protocols/` files. Independently authored
+equivalent declarations remain valid. Optional private DTO and provider helpers
+remain application-side. Host/frontend and assistant-default
 dependencies remain in the application embedding, not `kayden_runtime`.
 
 This revision supersedes JSON-Schema-first declarations and the earlier shared
@@ -35,7 +36,7 @@ are not required. Data still crosses runtime-mediated ports, not peer objects.
   It has no application protocol catalogue or application dependency. The initial
   Python profile uses the standard library; no JSON Schema dependency is needed.
 - `kayden` remains the default application bundle, with bootstrap, resources,
-  flat implementations and the protocols those implementations choose to use.
+  flat implementations and passive bundled protocol specifications.
   Existing factory IDs and implementation locations need not change here.
 - Official and third-party protocols have exactly the same validation, matching,
   permission and lifecycle treatment. Names, publishers and official status give
@@ -533,41 +534,42 @@ regression coverage.
 
 | Vocabulary | Bundled specification owner |
 | --- | --- |
-| `kayden.inference` | `modules/chatgpt/protocols.py` |
-| `kayden.memory` | `modules/continuity/protocols.py` |
-| `kayden.context` | `modules/cloud_context/protocols.py` |
-| `kayden.tools`, `kayden.tool_provider` | `modules/tools_service/protocols.py` |
-| `kayden.turn` | `modules/native_action/protocols.py` |
-| conversation, controls, capture and output | `modules/conversation/protocols.py` |
+| `kayden.inference` | `protocols/inference.py` |
+| `kayden.memory` | `protocols/memory.py` |
+| `kayden.context` | `protocols/context.py` |
+| `kayden.tools`, `kayden.tool_provider` | `protocols/tools.py` |
+| `kayden.turn` | `protocols/turn.py` |
+| conversation, controls, capture and output | `protocols/conversation.py` |
 
 These locations are optional reuse conveniences, not mandatory imports for a
-consumer/provider. Package initializers load implementations lazily, so importing
-a passive definition does not load a model, SQLite store or GUI. The independent
+consumer/provider. Importing a passive definition does not load a model, SQLite
+store or GUI. The independent
 assistant fixture implements the complete inference agreement without importing
 any application module or application class.
 
 Known public envelopes use typed records and explicit operation signatures;
 provider-defined extensible fields use bounded Data. Optional DTOs and helpers in
-`modules/conversation/` are local application conveniences, never payload types.
+`kayden/application/` and `kayden/support/` are application conveniences, never
+required payload types.
 Property reads are now ordinary read-only requests, and cancellation predicates
 stay inside modules/host contexts rather than public request arguments.
 
 Tools/controls register ordinary data Contributions under provided protocols.
 The tool catalog discovers and invokes through its declared many-provider
 requirement. It—not the runtime—rejects duplicate model-visible tool names.
-Controls keep generation-bearing discovery addresses through the application
-connection; explicit stale addresses reject rather than addressing a replacement.
+Controls keep generation-bearing discovery addresses in their data descriptors;
+explicit stale addresses reject rather than addressing a replacement.
 Permission checks remain at the final private action boundary. Ordinary routed
 calls have system origin; trusted application control entrypoints assign user
 origin only to that invocation, without transferring approval to nested calls.
 Authorization arguments retain the generic `{args, kwargs}` envelope.
 
-Frontend widget DTOs and `FrontendAPI` are local to each attachment. Workflow
-commands are data requests and workflow updates are protocol events; a workflow
-no longer receives a connection object or publication callback. The application
-embedding still owns trusted attachment connections, module-configuration UI and
-permission dialogs via explicitly declared host services. Those are not offered
-assistant protocols and do not enter the standalone runtime distribution.
+Presentation DTOs and the optional `WidgetSession` helper are local to each
+attachment. Workflow commands are data requests and workflow updates are
+protocol events; a workflow never receives a connection object or publication
+callback. Module configuration uses declaration-gated generic host services.
+The permission broker calls an optional provider of its generic prompt contract;
+the runtime has no frontend connection registry or frontend module category.
 
 The cost is a deliberately limited Python profile, generic validation/copying and
 explicit version/name discipline. Marketplace publication/distribution, namespace
@@ -576,6 +578,16 @@ remain deferred. Existing third-party code using the removed nominal APIs must
 migrate explicitly; there is no permanent legacy adapter path.
 
 ## Current public API and limits
+
+`kayden_runtime` is the single module-authoring import surface for the neutral
+communication machinery. Its top-level exports include declarations,
+contributions, subscriptions, tasks, cancellation, operation policy definitions,
+and generic governance contracts. Bundled executable modules import these from
+the top level; deeper runtime files implement the API and are not required
+module-authoring imports. Protocol specifications remain independently owned
+and are imported from their publishers only when a module chooses to speak
+that protocol. This does not introduce a separate SDK package or a central
+assistant protocol catalogue.
 
 - `Offer(Declaration, handlers)` and `Requirement(IndependentDeclaration)` compile
   separate Python declarations into structural contracts. `Requirement.operations`

@@ -94,7 +94,7 @@ requires real Sherpa/phonemizer imports before running tests. Wheel/sdist checks
 pass. The exact user sentence also produces a real listening WAV without OOV
 warnings; no live audio-device or microphone test is implied.
 
-- `sherpa_tts/main.py` implements `OutputInterface`; `engine.py` owns local
+- `sherpa_tts/main.py` offers the output protocol directly; `engine.py` owns local
   model validation/configuration and native synthesis. Optional imports remain
   lazy. The `voice-output` extra supplies its optional dependencies.
 - Share Markdown-to-speech and sentence-end helpers through application support

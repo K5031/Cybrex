@@ -5,6 +5,13 @@ module can provide a protocol, require one, contribute a tool or control,
 receive events, or own a worker. It does not need to inherit a category class.
 Start with one request; add other mechanisms only when your module needs them.
 
+Use **`kayden_runtime` as the single module-authoring API** for offers,
+requirements, contributions, subscriptions, tasks, cancellation, and operation
+policies. Import published protocol declarations from their owners, such as
+`kayden.protocols.conversation`, only when your module chooses to implement or
+consume that protocol. Protocol definitions are vocabulary, not another runtime
+API. Bundled modules do not import `kayden_runtime` implementation submodules.
+
 ## The vocabulary
 
 | Term | What it means |
@@ -60,6 +67,15 @@ class Module:
 `offers()` returns an `Offer` that maps **every** declared operation to a
 handler. The runtime rejects an incomplete offer. Add
 `from .main import Module` to `src/hello_module/__init__.py`.
+
+Kayden's bundled protocol specifications live in `kayden/protocols/`, separate
+from executable modules in `kayden/modules/`. You may import a published
+specification or author an equivalent declaration locally. Do not import an
+unrelated executable module package to get its types or registration helpers;
+that creates an installation dependency even when all calls use runtime ports.
+The `kayden/support/` conversion functions used by bundled modules are
+implementation code, not another module-authoring API. Build offers,
+contributions, subscriptions, and tasks using the runtime primitives below.
 
 A consumer declares the same protocol under an alias and calls through its
 port. This standalone check needs only `kayden-runtime` installed:
@@ -276,12 +292,8 @@ protocol, and `run` an action declared for that kind. If the provider is
 swapped, its old addresses become invalid. A dynamic consumer can use
 `DiscoverySubscription` to receive an initial snapshot and later updates.
 
-For Kayden's assistant, the optional [tool helper](../packages/kayden/src/kayden/modules/conversation/components.py)
-turns `schemas()` and `execute()` into model-callable tool contributions. The
-optional [control helper](../packages/kayden/src/kayden/modules/conversation/controls.py)
-builds frontend controls. Both use the same generic contribution routing;
-they are application conveniences, not runtime-mandated categories. A module
-can provide several protocols and contributions at once.
+Kayden's bundled tools and controls use this same contribution routing. A
+module can provide several protocols and contributions at once.
 
 ## Lifecycle and permissions
 
@@ -296,7 +308,8 @@ delay replacement while a module has active work. Do not keep references to
 another module or launch unmanaged workers that outlive your instance.
 
 The host checks declared payload types and per-operation policy at the point
-of execution. Use `Offer(..., policies={"operation": OperationDefinition(...)})`
+of execution. Import `OperationDefinition` and `OperationPreview` from
+`kayden_runtime` and use `Offer(..., policies={"operation": OperationDefinition(...)})`
 or contribution action policies when an operation needs a specific permission.
 Validate application arguments in the handler as well. This broker controls
 cooperative calls; it is not a sandbox for arbitrary Python code.

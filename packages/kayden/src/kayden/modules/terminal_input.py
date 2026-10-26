@@ -2,10 +2,17 @@ import selectors
 import sys
 import threading
 import queue
-from kayden.modules.conversation.components import InputInterface
+from kayden_runtime import KaydenModule, Requirement
+from kayden.protocols.conversation import Conversation
+from kayden.support.conversation_attachments import input_task
 
 
-class Module(InputInterface):
+class Module(KaydenModule):
+    requirements = {"conversation": Requirement(Conversation, optional=True)}
+
+    def tasks(self):
+        return (input_task(self._port, self.get_input),)
+
     def __init__(self):
         self.output_queue = queue.Queue()
         self.running = False

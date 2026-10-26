@@ -1,7 +1,8 @@
 """Explicit conversions for optional local DTO conveniences, never host types."""
 from dataclasses import asdict
 from kayden_runtime import ApplicationError
-from . import events, frontend
+from kayden.protocols import events
+from kayden.application import frontend
 
 
 def application_errors(handler, errors=(ValueError, TypeError, RuntimeError)):
@@ -44,13 +45,14 @@ def action_event(data):
 _COMMANDS = {cls.__name__: cls for cls in (
     frontend.SubmitMessage, frontend.InterruptTurn, frontend.SelectModel,
     frontend.StartCapture, frontend.FinishCapture, frontend.CancelCapture,
+    frontend.ResolvePermission,
 )}
 _PRESENTATION = {cls.__name__: cls for cls in (
     frontend.IdentityConfigured, frontend.ModelsConfigured, frontend.ModulesConfigured,
     frontend.CaptureConfigured, frontend.UserMessage, frontend.AssistantText,
     frontend.StatusChanged, frontend.ToolActivityStarted, frontend.ToolActivityFinished,
     frontend.TurnFinished, frontend.CaptureStateChanged, frontend.DraftChanged,
-    frontend.ControlsConfigured,
+    frontend.ControlsConfigured, frontend.PermissionRequested,
 )}
 
 

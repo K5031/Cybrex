@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
-from kayden.modules.conversation.frontend import (
+from kayden.application.frontend import (
     AssistantText,
     CancelCapture,
     CaptureConfigured,

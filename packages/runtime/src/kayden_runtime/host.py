@@ -4,6 +4,7 @@ import logging
 import threading
 
 from .composition import Composition, Port, Snapshot
+from .governance import Diagnostics, PermissionPrompt
 from .module import CompositionChanged
 from .permissions import InvocationContext, PermissionBroker
 
@@ -265,6 +266,12 @@ class Runtime:
 
     def _report_error(self, message):
         log.error("%s", message)
+        try:
+            self.communication.call_governance(Diagnostics, "report", message=message)
+        except LookupError:
+            pass
+        except Exception:
+            log.exception("Diagnostic provider failed")
 
     def _after_swap(self):
         pass
@@ -278,7 +285,40 @@ class Runtime:
             self.communication.publish_contribution_changes()
 
     def _host_service(self, owner, operation, *args, **kwargs):
+        if operation == "setting":
+            return self.settings.get(args[0], args[1] if len(args) > 1 else None)
+        if operation == "catalog":
+            return self.manager.catalog(self) if self.manager else []
+        if operation == "apply_composition":
+            if self.manager is None:
+                raise RuntimeError("composition configuration is read-only")
+            return self.manager.apply(self, args[0])
+        if operation == "refresh_contributions":
+            return self.refresh_contributions()
         raise PermissionError(f"unknown host service: {operation}")
 
     def _ask_permission(self, request):
-        return bool(self._ask_delegate(request)) if self._ask_delegate else False
+        if self._ask_delegate:
+            return bool(self._ask_delegate(request))
+        preview = request.operation.preview
+        prompt = {
+            "request_id": request.request_id,
+            "operation_id": request.operation.id,
+            "label": request.operation.label,
+            "arguments": request.arguments,
+            "effects": sorted(request.operation.effects),
+            "origin": request.context.origin,
+            "explicit": request.context.explicit,
+            "preview_kind": preview.kind if preview else None,
+            "preview_title": preview.title if preview else None,
+            "preview_content": preview.content if preview else None,
+        }
+        try:
+            return bool(self.communication.call_governance(
+                PermissionPrompt, "ask", prompt=prompt,
+            ))
+        except LookupError:
+            return False
+        except Exception:
+            log.exception("Permission prompt provider failed")
+            return False

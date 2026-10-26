@@ -1,13 +1,10 @@
 """Optional local builders; only their data registrations reach the runtime."""
 
-from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Callable
 
-from kayden_runtime.permissions import OperationDefinition
-from kayden_runtime import Contribution
-from .protocols import Controls
-from kayden.modules.tools_service.protocols import ToolProvider
+from kayden_runtime import Contribution, OperationDefinition
+from kayden.protocols.conversation import Controls
 
 
 CONTROL_KINDS = {"button", "toggle", "selection"}
@@ -65,7 +62,7 @@ class ControlContribution:
         }
 
     def registration(self):
-        from .serialization import application_errors
+        from .assistant_serialization import application_errors
         def invoke(value=None):
             self.invoke(value)
         return Contribution(Controls, "controls", self.id, self.descriptor(),
@@ -79,54 +76,3 @@ class ControlContribution:
         return self.operation or OperationDefinition(
             f"control.{self.id}", self.label
         )
-
-@dataclass(frozen=True)
-class ToolContribution:
-    """A model-callable tool registered without exposing its provider."""
-
-    id: str
-    name: str
-    schema: dict
-    invoke: Callable[[dict], str] = field(repr=False, compare=False)
-    operation: Callable[[dict], OperationDefinition] = field(
-        repr=False,
-        compare=False,
-    )
-    describe: Callable[[dict, str, object | None], str | None] = field(
-        repr=False,
-        compare=False,
-    )
-
-    def __post_init__(self):
-        if not isinstance(self.id, str) or "." not in self.id:
-            raise ValueError("tool contribution id must be namespaced text")
-        if not isinstance(self.name, str) or not self.name:
-            raise ValueError("tool contribution name must be non-empty text")
-        if not isinstance(self.schema, dict):
-            raise TypeError("tool contribution schema must be a mapping")
-        try:
-            schema_name = self.schema["function"]["name"]
-        except (KeyError, TypeError) as error:
-            raise ValueError("tool contribution has an invalid schema") from error
-        if schema_name != self.name:
-            raise ValueError("tool contribution name must match its schema")
-        if not all(callable(value) for value in (
-            self.invoke,
-            self.operation,
-            self.describe,
-        )):
-            raise TypeError("tool contribution handlers must be callable")
-
-    def descriptor(self) -> dict:
-        return deepcopy(self.schema)
-
-    def registration(self):
-        from .events import ToolResult
-        from .serialization import application_errors
-        def describe(arguments, state, result=None):
-            return self.describe(arguments, state, ToolResult(**result) if result else None)
-        return Contribution(ToolProvider, "tools", self.id,
-                            {"name": self.name, "schema": self.descriptor()}, {
-            "execute": application_errors(lambda arguments: self.invoke(arguments), (ValueError, TypeError, KeyError)),
-            "describe": describe,
-        }, policies={"execute": lambda args, kwargs: self.operation(kwargs["arguments"])})

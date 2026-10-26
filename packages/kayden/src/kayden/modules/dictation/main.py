@@ -3,17 +3,28 @@
 import os
 import threading
 
-from kayden.modules.conversation.components import ManualInputInterface
+from kayden_runtime import KaydenModule
+from kayden.support.conversation_attachments import capture_offer
 from kayden.support.logging import get_logger
 
 from .capture import AudioCapture
 from .transcriber import FasterWhisperTranscriber
 
 
-class Module(ManualInputInterface):
+class Module(KaydenModule):
     """Push-to-talk dictation backed by Faster Whisper and Silero VAD."""
 
     capture_label = "Mic"
+
+    def offers(self):
+        return (capture_offer(self.capture_label, self.start_capture,
+                              self.finish_capture, self.cancel_capture),)
+
+    def get_input(self):
+        raise RuntimeError("manual input must be driven through capture controls")
+
+    def has_input(self):
+        return False
 
     def __init__(self, capture=None, transcriber=None):
         self.log = get_logger("Dictation")

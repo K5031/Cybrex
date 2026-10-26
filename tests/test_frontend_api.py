@@ -2,20 +2,20 @@ import threading
 import unittest
 from helpers import ControlModule, ControlConsumer, control_connection
 
-from kayden.modules.conversation.controls import ControlContribution
-from kayden.modules.conversation.frontend import (
-    ControlsConfigured, FrontendAPI, InvokeControl, PermissionRequested,
+from kayden.support.control_registration import ControlContribution
+from kayden.application.frontend import (
+    ControlsConfigured, InvokeControl, PermissionRequested, ResolvePermission,
     StatusChanged, SubmitMessage,
 )
-from kayden_runtime import KaydenModule
+from kayden.support.widget_session import WidgetSession
 from kayden_runtime.permissions import InvocationContext, OperationDefinition, OperationPreview
 from kayden.application.host import Runtime
 
 
-class FrontendAPITests(unittest.TestCase):
+class WidgetSessionTests(unittest.TestCase):
     def test_replays_configuration_events_published_before_subscription(self):
         commands, events = [], []
-        api = FrontendAPI(commands.append)
+        api = WidgetSession(commands.append)
         api._publish(StatusChanged("Ready"))
         unsubscribe = api.subscribe(events.append)
         api.send(SubmitMessage("hello"))
@@ -57,7 +57,7 @@ class FrontendAPITests(unittest.TestCase):
 
     def test_invoke_control_is_a_typed_frontend_command(self):
         commands = []
-        api = FrontendAPI(commands.append)
+        api = WidgetSession(commands.append)
         api.send(InvokeControl("input/input.test.mute", True))
         self.assertEqual(commands, [InvokeControl("input/input.test.mute", True)])
 
@@ -95,8 +95,8 @@ class FrontendAPITests(unittest.TestCase):
             default_decision="ask",
             preview=OperationPreview(kind="diff", title="Proposed changes", content="-old\n+new"),
         )
-        with Runtime({}) as host:
-            connection = host._open_connection(lambda command: None)
+        with Runtime({"control-client": ControlConsumer()}) as host:
+            connection = control_connection(host)
             received, completed = [], []
             published = threading.Event()
 
@@ -116,7 +116,7 @@ class FrontendAPITests(unittest.TestCase):
                 self.assertEqual(request.origin, "model")
                 self.assertEqual(request.preview_kind, "diff")
                 self.assertEqual(request.preview_content, "-old\n+new")
-                host.resolve_permission(request.request_id, True)
+                connection.send(ResolvePermission(request.request_id, True))
             finally:
                 thread.join(1)
             self.assertFalse(thread.is_alive())

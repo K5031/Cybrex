@@ -1,9 +1,9 @@
 import threading
 import unittest
 
-from kayden.modules.conversation.events import CoreTextDelta
-from kayden.modules.conversation.frontend import AssistantText, StatusChanged, TurnFinished, UserMessage
-from kayden.modules.conversation.components import CompactionPlan, ConsolidationResult, MemoryView
+from kayden.protocols.events import CoreTextDelta
+from kayden.application.frontend import AssistantText, StatusChanged, TurnFinished, UserMessage
+from kayden.protocols.memory_types import CompactionPlan, ConsolidationResult, MemoryView
 from kayden.modules.conversation.main import _compact_context, _restore_transcript
 
 

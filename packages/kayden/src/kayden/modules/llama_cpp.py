@@ -3,8 +3,9 @@ from typing import Callable, Iterator
 from llama_cpp import Llama
 
 from kayden.config import resolve_model_path
-from kayden.modules.conversation.events import CoreEvent, CoreTextDelta
-from kayden.modules.conversation.components import CoreInterface
+from kayden.protocols.events import CoreEvent, CoreTextDelta
+from kayden_runtime import KaydenModule
+from kayden.support.inference_registration import inference_offer
 from kayden.support.logging import get_logger
 
 DEFAULT_MODEL = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"
@@ -12,9 +13,15 @@ DEFAULT_N_GPU_LAYERS = 5
 DEFAULT_N_CTX = 16384
 
 
-class Module(CoreInterface):
+class Module(KaydenModule):
     supports_tools = False
     runtime_kind = "local"
+
+    def offers(self):
+        return (inference_offer(
+            self.stream, self.interrupt, lambda: None,
+            get_model_path=lambda: self.model_path, supports_tools=False,
+        ),)
 
     def __init__(
         self,

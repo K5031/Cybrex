@@ -3,12 +3,21 @@ import os
 
 import requests
 
-from kayden.modules.conversation.components import ToolInterface
+from kayden_runtime import KaydenModule, offer
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import tool_contributions
 
 USER_AGENT = "Kayden/0.1"
 
 
-class Module(ToolInterface):
+class Module(KaydenModule):
+    def offers(self):
+        return (offer(ToolProvider, self),)
+
+    def contributions(self):
+        return tool_contributions(__name__, self.schemas(), self.execute,
+                                  describe=self.describe_activity)
+
     def __init__(
         self,
         base_url: str | None = None,

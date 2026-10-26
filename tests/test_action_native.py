@@ -1,13 +1,23 @@
 import unittest
 
-from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall, TextDelta, ToolFinished, ToolStarted, TurnRequest
-from kayden.modules.conversation.components import CoreInterface, ToolInterface
+from kayden.protocols.events import CoreTextDelta, CoreToolCall, TextDelta, ToolFinished, ToolStarted, TurnRequest
+from kayden_runtime import KaydenModule, offer
+from kayden.support.inference_registration import inference_offer
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import tool_contributions
 from kayden.modules.native_action import Module as NativeAction
 from kayden.modules.tools_service import Module as ToolService
 from kayden.application.host import Runtime
 
 
-class _EchoTool(ToolInterface):
+class _EchoTool(KaydenModule):
+    def offers(self):
+        return (offer(ToolProvider, self),)
+
+    def contributions(self):
+        return tool_contributions(__name__, self.schemas(), self.execute,
+                                  describe=self.describe_activity)
+
     def __init__(self):
         self.calls = []
 
@@ -25,7 +35,10 @@ class _EchoTool(ToolInterface):
         return f"Echo {state}: {arguments.get('text', '')}".strip()
 
 
-class _ScriptedCore(CoreInterface):
+class _ScriptedCore(KaydenModule):
+    def offers(self):
+        return (inference_offer(self.stream, self.interrupt, lambda: None),)
+
     def __init__(self, *responses):
         self.responses = iter(responses)
         self.messages = []

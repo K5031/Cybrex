@@ -5,7 +5,7 @@ import queue
 import threading
 from typing import Callable
 
-from kayden.modules.conversation.frontend import (
+from kayden.application.frontend import (
     ApplyModuleSelections,
     AssistantText,
     CancelCapture,
@@ -30,13 +30,30 @@ from kayden.modules.conversation.frontend import (
     TurnFinished,
     UserMessage,
 )
-from kayden.modules.conversation.components import FrontendInterface
+from kayden_runtime import KaydenModule, Requirement
+from kayden.protocols.conversation import Conversation, Controls
+from kayden.support.conversation_attachments import (
+    frontend_task, presentation_composition_subscription, presentation_subscription,
+)
 
 
-class Module(FrontendInterface):
+class Module(KaydenModule):
     """Native Qt Quick frontend backed by PySide6 and QML."""
 
-    frontend_api_version = 1
+    communication_mode = "dynamic"
+    requirements = {"conversation": Requirement(Conversation),
+                    "controls": Requirement(Controls, many=True)}
+    host_services = frozenset({"apply_composition", "refresh_contributions"})
+
+    def subscriptions(self):
+        def connection():
+            return getattr(self, "_connection", None)
+        return (presentation_subscription(connection),
+                presentation_composition_subscription(lambda: self._port, connection))
+
+    def tasks(self):
+        return (frontend_task(self._port, self.run, self.stop,
+                              lambda connection: setattr(self, "_connection", connection)),)
 
     def __init__(self, width=1000, height=760):
         if not isinstance(width, int) or width < 480:

@@ -5,9 +5,12 @@ from any one source file. They describe the current implementation unless a
 section is explicitly marked **Proposed**.
 
 - [Runtime and modules](runtime-and-modules.md)
+- [Removing assistant category bases](remove-assistant-category-bases.md)
+- [Module source dependency boundary](module-source-dependencies.md)
 - [Module communication architecture](module-communication.md)
 - [Capability composition design record](capability-composition.md)
 - [Frontend API and contributions](frontend-api-and-contributions.md)
+- [Removing frontend-specific host wiring](remove-frontend-host-special-cases.md)
 - [Continuity memory](continuity-memory.md)
 - [Permission broker](permission-broker.md)
 - [Runtime package and Python protocol boundary](runtime-package-boundary.md)

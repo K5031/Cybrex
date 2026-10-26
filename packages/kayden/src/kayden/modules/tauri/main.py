@@ -3,7 +3,11 @@
 import os
 from typing import Callable
 
-from kayden.modules.conversation.components import FrontendInterface
+from kayden_runtime import KaydenModule, Requirement
+from kayden.protocols.conversation import Conversation, Controls
+from kayden.support.conversation_attachments import (
+    frontend_task, presentation_composition_subscription, presentation_subscription,
+)
 from .bridge import DesktopFrontend
 
 
@@ -23,10 +27,23 @@ _WINDOWS = {
 }
 
 
-class Module(FrontendInterface):
+class Module(KaydenModule):
     """Installable React/Tauri frontend with full and floating layouts."""
 
-    frontend_api_version = 1
+    communication_mode = "dynamic"
+    requirements = {"conversation": Requirement(Conversation),
+                    "controls": Requirement(Controls, many=True)}
+    host_services = frozenset({"apply_composition", "refresh_contributions"})
+
+    def subscriptions(self):
+        def connection():
+            return getattr(self, "_connection", None)
+        return (presentation_subscription(connection),
+                presentation_composition_subscription(lambda: self._port, connection))
+
+    def tasks(self):
+        return (frontend_task(self._port, self.run, self.stop,
+                              lambda connection: setattr(self, "_connection", connection)),)
 
     def __init__(self, mode="gui"):
         mode = os.environ.get("KAYDEN_TAURI_MODE", mode).lower()

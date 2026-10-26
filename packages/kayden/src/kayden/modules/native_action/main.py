@@ -2,8 +2,8 @@ import json
 from typing import Callable, Iterator
 
 from dataclasses import asdict
-from kayden.modules.conversation.serialization import inference_event
-from kayden.modules.conversation.events import (
+from kayden.support.assistant_serialization import inference_event
+from kayden.protocols.events import (
     ActionEvent,
     CoreReasoningDelta,
     CoreTextDelta,
@@ -16,12 +16,20 @@ from kayden.modules.conversation.events import (
     TurnRequest,
     UsageReported,
 )
-from kayden.modules.conversation.components import ActionInterface
+from kayden_runtime import KaydenModule, Requirement
+from kayden.protocols.inference import Inference
+from kayden.protocols.tools import ToolCatalog
+from kayden.support.turn_registration import turn_offer
 from kayden.support.logging import get_logger
 
 
-class Module(ActionInterface):
+class Module(KaydenModule):
     """Use the core's native function-calling protocol to run tools."""
+
+    requirements = {"inference": Requirement(Inference), "tools": Requirement(ToolCatalog)}
+
+    def offers(self):
+        return (turn_offer(self.run, lambda: self._port),)
 
     def __init__(self, max_rounds: int = 8):
         self.max_rounds = max_rounds

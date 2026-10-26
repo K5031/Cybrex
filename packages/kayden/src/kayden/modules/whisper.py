@@ -4,8 +4,10 @@ from time import sleep
 import math
 import os
 import threading
-from kayden.modules.conversation.controls import ControlContribution
-from kayden.modules.conversation.components import InputInterface
+from kayden.support.control_registration import ControlContribution
+from kayden_runtime import KaydenModule, Requirement
+from kayden.protocols.conversation import Conversation
+from kayden.support.conversation_attachments import input_task
 from kayden.support.logging import get_logger
 from kayden.support.audio import resolve_pyaudio_input_device
 
@@ -27,10 +29,15 @@ def _cuda_available():
         return False
 
 
-class Module(InputInterface):
+class Module(KaydenModule):
+    requirements = {"conversation": Requirement(Conversation, optional=True)}
+
+    def tasks(self):
+        return (input_task(self._port, self.get_input),)
+
     def offers(self):
         from kayden_runtime import offer
-        from kayden.modules.conversation.protocols import Controls
+        from kayden.protocols.conversation import Controls
         return (offer(Controls, self),)
 
     def __init__(

@@ -1,7 +1,7 @@
 """Context-policy agreement; applications can use a different vocabulary."""
 from typing import Protocol
 from kayden_runtime import Data, protocol, request
-from kayden.modules.continuity.protocols import View
+from kayden.protocols.memory import View
 
 
 @protocol(name="kayden.context", version="1")

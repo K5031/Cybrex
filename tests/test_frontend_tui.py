@@ -1,18 +1,19 @@
 import unittest
 
-from kayden.modules.conversation.frontend import (
+from kayden.application.frontend import (
     ControlsConfigured,
-    FrontendAPI,
     InvokeControl,
     PermissionRequested,
 )
-from kayden.modules.conversation.components import FrontendInterface
+from kayden.support.widget_session import WidgetSession
 from kayden.modules.tui import Module as TuiFrontend
 
 
 class TuiFrontendTests(unittest.TestCase):
     def test_implements_frontend_contract(self):
-        self.assertIsInstance(TuiFrontend(), FrontendInterface)
+        frontend = TuiFrontend()
+        self.assertEqual(frontend.requirements["conversation"].contract.id, "kayden.conversation")
+        self.assertEqual(frontend.communication_mode, "dynamic")
 
     def test_tui_marshals_streamed_events_into_transcript_state(self):
         frontend = TuiFrontend()
@@ -60,7 +61,7 @@ class TuiFrontendTests(unittest.TestCase):
     def test_exposes_generic_controls_as_terminal_commands(self):
         commands = []
         frontend = TuiFrontend()
-        frontend._api = FrontendAPI(commands.append)
+        frontend._api = WidgetSession(commands.append)
         frontend._accept_event(ControlsConfigured([{
             "id": "input.whisper.mute",
             "label": "Mute microphone",

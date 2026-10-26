@@ -5,13 +5,12 @@ import re
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.modules.conversation.components import FrontendInterface
-from kayden.modules.conversation.frontend import (
-    FrontendAPI,
+from kayden.application.frontend import (
     InvokeControl,
     PermissionRequested,
     ResolvePermission,
 )
+from kayden.support.widget_session import WidgetSession
 from kayden.modules.tauri import Module as TauriFrontend
 
 
@@ -48,7 +47,8 @@ class TauriFrontendTests(unittest.TestCase):
             os.environ.pop("KAYDEN_TAURI_MODE", None)
             frontend = TauriFrontend()
 
-        self.assertIsInstance(frontend, FrontendInterface)
+        self.assertEqual(frontend.requirements["conversation"].contract.id, "kayden.conversation")
+        self.assertEqual(frontend.communication_mode, "dynamic")
         self.assertEqual(frontend.title, "Kayden")
         self.assertEqual(frontend.mode, "gui")
         self.assertEqual(frontend.geometry, "1000x760")
@@ -145,7 +145,7 @@ class TauriFrontendTests(unittest.TestCase):
     def test_exposes_and_routes_generic_contributed_controls(self):
         frontend = TauriFrontend()
         commands = []
-        frontend._desktop._api = FrontendAPI(commands.append)
+        frontend._desktop._api = WidgetSession(commands.append)
         controls = [{
             "id": "input.whisper.mute",
             "label": "Mute microphone",
@@ -172,7 +172,7 @@ class TauriFrontendTests(unittest.TestCase):
     def test_bridges_permission_requests_and_responses(self):
         frontend = TauriFrontend()
         commands = []
-        frontend._desktop._api = FrontendAPI(commands.append)
+        frontend._desktop._api = WidgetSession(commands.append)
         frontend._desktop._accept_event(PermissionRequested(
             "permission-1",
             "tool.forget_memory",

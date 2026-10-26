@@ -1,10 +1,10 @@
 """Aggregate discoverable tools without owning any contributing modules."""
 
-from .protocols import ToolCatalog, ToolProvider
-from kayden.modules.conversation.events import ToolResult
+from kayden.protocols.tools import ToolCatalog, ToolProvider
+from kayden.protocols.events import ToolResult
 from kayden_runtime import ApplicationError, KaydenModule, Requirement, offer
 from dataclasses import asdict
-from kayden_runtime.permissions import PermissionDenied
+from kayden_runtime import PermissionDenied
 
 
 class Module(KaydenModule):

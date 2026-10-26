@@ -5,8 +5,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from kayden.modules.conversation.components import ConsolidationResult
-from kayden.modules.continuity import ContinuityStore
+from kayden.protocols.memory_types import ConsolidationResult
 from kayden.modules.continuity import Module as ContinuityMemory
 from memory_contract import MemoryContractTests
 

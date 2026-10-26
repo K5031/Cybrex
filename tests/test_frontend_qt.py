@@ -6,16 +6,15 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.modules.conversation.frontend import (
+from kayden.application.frontend import (
     ControlsConfigured,
-    FrontendAPI,
     IdentityConfigured,
     PermissionRequested,
     ResolvePermission,
     SubmitMessage,
 )
-from kayden.modules.conversation.components import FrontendInterface
-from kayden.modules.conversation.events import ToolResult
+from kayden.support.widget_session import WidgetSession
+from kayden.protocols.events import ToolResult
 from kayden.modules.qt import Module as QtFrontend
 from kayden.modules.qt.markdown import render_markdown
 
@@ -24,7 +23,8 @@ class QtFrontendTests(unittest.TestCase):
     def test_is_a_frontend_with_configurable_window_size(self):
         frontend = QtFrontend(width=900, height=640)
 
-        self.assertIsInstance(frontend, FrontendInterface)
+        self.assertEqual(frontend.requirements["conversation"].contract.id, "kayden.conversation")
+        self.assertEqual(frontend.communication_mode, "dynamic")
         self.assertEqual((frontend.width, frontend.height), (900, 640))
 
     def test_rejects_unusable_window_dimensions(self):
@@ -35,7 +35,7 @@ class QtFrontendTests(unittest.TestCase):
 
     def test_consumes_typed_frontend_api_and_sends_typed_commands(self):
         commands = []
-        api = FrontendAPI(commands.append)
+        api = WidgetSession(commands.append)
         api._publish(IdentityConfigured("Ahri"))
         api._publish(ControlsConfigured([]))
         frontend = QtFrontend()
@@ -141,7 +141,7 @@ assert not any(name.startswith("PySide6") for name in sys.modules)
     def test_presents_and_resolves_permission_requests_generically(self):
         commands = []
         frontend = QtFrontend()
-        frontend._api = FrontendAPI(commands.append)
+        frontend._api = WidgetSession(commands.append)
         frontend._accept_event(PermissionRequested(
             "permission-1",
             "tool.forget_memory",

@@ -4,18 +4,23 @@ from typing import Callable, Iterator
 
 import requests
 
-from kayden.modules.conversation.events import CoreEvent, CoreTextDelta, CoreToolCall, CoreUsage
-from kayden.modules.conversation.components import CoreInterface
+from kayden.protocols.events import CoreEvent, CoreTextDelta, CoreToolCall, CoreUsage
+from kayden_runtime import KaydenModule
+from kayden.support.inference_registration import inference_offer
 from kayden.support.logging import get_logger
 
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 
 
-class Module(CoreInterface):
+class Module(KaydenModule):
     """Stream one OpenAI Chat Completions request at a time."""
 
     runtime_kind = "cloud"
     reports_usage = True
+
+    def offers(self):
+        return (inference_offer(self.stream, self.interrupt, lambda: self.model,
+                                reports_usage=self.reports_usage),)
 
     def __init__(self, model="gpt-6-luna", **kwargs):
         self.log = get_logger("OpenAI")

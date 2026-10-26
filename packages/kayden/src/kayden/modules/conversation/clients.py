@@ -4,8 +4,8 @@ No provider objects or Python classes travel through these clients' ports.
 """
 from dataclasses import asdict
 from kayden_runtime import ApplicationError, Cancelled
-from .components import MemoryView, CompactionPlan, ConsolidationResult
-from .serialization import action_event, inference_event
+from kayden.protocols.memory_types import MemoryView, CompactionPlan, ConsolidationResult
+from kayden.support.assistant_serialization import action_event, inference_event
 
 
 class Client:

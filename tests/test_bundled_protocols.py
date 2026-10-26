@@ -1,14 +1,16 @@
 """Application migration regressions beyond the standalone non-AI proof."""
 import ast
+from importlib.util import resolve_name
 from pathlib import Path
+import subprocess
+import sys
 import threading
 import pytest
 from kayden_runtime import BoundaryError, KaydenModule, Requirement, normalize_protocol
 from kayden_runtime.protocols import Limits, validate
-from kayden.modules.chatgpt.protocols import Inference
-from kayden.modules.conversation.frontend import AssistantText, InvokeControl, StatusChanged, SubmitMessage, TurnFinished
-from kayden.modules.conversation.controls import ControlContribution
-from kayden.modules.conversation.components import FrontendInterface
+from kayden.protocols.inference import Inference
+from kayden.application.frontend import AssistantText, InvokeControl, StatusChanged, SubmitMessage, TurnFinished
+from kayden.support.control_registration import ControlContribution
 from kayden.modules.conversation import Module as Conversation
 from kayden.modules.cloud_context import Module as Context
 from kayden.modules.continuity import Module as Memory
@@ -20,8 +22,8 @@ from protocol_fixtures.assistant_provider import EngineAgreement, Provider
 
 
 def test_independent_provider_replaces_bundled_provider_with_unchanged_workflow(tmp_path):
-    from test_workflow_composition import Core
-    class Window(FrontendInterface):
+    from test_workflow_composition import Core, UI
+    class Window(UI):
         def run(self, api):
             done = threading.Event()
             self.events = []
@@ -41,7 +43,7 @@ def test_independent_provider_replaces_bundled_provider_with_unchanged_workflow(
                 unsubscribe()
     class Original(Core):
         def stream(self, *args, **kwargs):
-            from kayden.modules.conversation.events import CoreTextDelta
+            from kayden.protocols.events import CoreTextDelta
             yield CoreTextDelta("original answer")
     window = Window()
     assert Inference is not EngineAgreement
@@ -116,9 +118,62 @@ def test_no_platform_application_catalogue_or_legacy_routing_paths_remain():
     assert all(not hasattr(Port, name) for name in ("read", "request", "emit", "contributions"))
 
 
+def test_bundled_modules_do_not_import_sibling_implementations():
+    root = Path(__file__).resolve().parents[1] / "packages/kayden/src/kayden"
+    modules = root / "modules"
+    for path in modules.rglob("*.py"):
+        relative = path.relative_to(modules)
+        owner = relative.parts[0].removesuffix(".py")
+        package = ".".join(("kayden", "modules", *relative.parts[:-1]))
+        for node in ast.walk(ast.parse(path.read_text())):
+            names = []
+            if isinstance(node, ast.ImportFrom):
+                name = (
+                    resolve_name("." * node.level + (node.module or ""), package)
+                    if node.level else node.module or ""
+                )
+                names.extend(
+                    f"{name}.{alias.name}" if node.module is None else name
+                    for alias in node.names
+                )
+            elif isinstance(node, ast.Import):
+                names.extend(alias.name for alias in node.names)
+            for name in names:
+                if name.startswith("kayden.modules."):
+                    assert name.split(".")[2] == owner, f"{path}: imports sibling {name}"
+
+    for path in (root / "protocols").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            names = []
+            if isinstance(node, ast.ImportFrom) and node.module:
+                names.append(node.module)
+            elif isinstance(node, ast.Import):
+                names.extend(alias.name for alias in node.names)
+            assert not any(name.startswith("kayden.modules") for name in names), path
+
+
+def test_bundled_modules_use_the_public_runtime_import_surface():
+    modules = Path(__file__).resolve().parents[1] / "packages/kayden/src/kayden/modules"
+    for path in modules.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom):
+                assert not (node.module or "").startswith("kayden_runtime."), path
+            elif isinstance(node, ast.Import):
+                assert all(not name.name.startswith("kayden_runtime.") for name in node.names), path
+
+
+def test_bundled_protocol_specs_import_without_executable_modules():
+    script = """
+import sys
+from kayden.protocols import context, conversation, inference, memory, tools, turn
+assert not any(name.startswith('kayden.modules.') for name in sys.modules)
+"""
+    subprocess.run([sys.executable, "-c", script], check=True, capture_output=True)
+
+
 def test_output_failure_closes_nested_streams_before_replacement(tmp_path):
-    from test_workflow_composition import Core, Output
-    from kayden.modules.conversation.events import CoreTextDelta
+    from test_workflow_composition import Core, Output, UI
+    from kayden.protocols.events import CoreTextDelta
     closed = threading.Event()
     class Engine(Core):
         def stream(self, *args, **kwargs):
@@ -130,7 +185,7 @@ def test_output_failure_closes_nested_streams_before_replacement(tmp_path):
     class BrokenOutput(Output):
         def send(self, text):
             raise RuntimeError("speaker failed")
-    class Window(FrontendInterface):
+    class Window(UI):
         def run(self, api):
             done = threading.Event()
             unsubscribe = api.subscribe(lambda event: done.set() if isinstance(event, TurnFinished) else None)

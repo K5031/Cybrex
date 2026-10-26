@@ -27,9 +27,10 @@ A module declares requirements and returns capability offers, contributions,
 subscriptions, and owned tasks. A module may provide several capabilities.
 `KaydenModule` supplies optional defaults; inheritance is not required.
 `Requirement`, `Offer`, `Contribution` and `Task` are supplied by `kayden_runtime`.
-Python protocols normalize to frozen generic Capability data. Application
-vocabulary lives in module-owned `protocols.py` files, not a platform catalogue.
-Independent equivalent declarations do not require shared application classes.
+Python protocols normalize to frozen generic Capability data. Bundled
+application specifications live in passive `kayden/protocols/` files, not a
+platform catalogue. Independent equivalent declarations do not require shared
+application classes, and third parties may publish their own vocabulary.
 
 A single-file module exports its factory directly. A module needing several files
 uses `main.py` for its `Module` entrypoint and `__init__.py` to export it.
@@ -48,9 +49,12 @@ installing anything automatically. Duplicate package IDs reject discovery;
 there is no built-in fallback or priority. Raw source checkouts require an
 editable installation to publish their metadata.
 
-Helpers in `modules/conversation/components.py` remain optional application conveniences.
-They declare offers and requirements for built-ins and supply shared defaults;
-the generic host never tests module inheritance.
+Bundled modules declare their own offers, requirements, contributions,
+subscriptions, and tasks. Repeated data conversion uses optional functions in
+`kayden/support/`; no bundled module imports a sibling executable module or
+inherits an assistant role class. The generic host never tests module
+inheritance. See [Remove assistant category base classes](remove-assistant-category-bases.md)
+and [Module source dependency boundary](module-source-dependencies.md).
 
 Shared implementation utilities live in `kayden/support/`: `audio.py` contains
 audio-backend/device helpers and `logging.py` contains application logging setup.
@@ -58,8 +62,9 @@ audio-backend/device helpers and `logging.py` contains application logging setup
 This is an optional application-side library, not a module category or runtime
 service. Its package initializer does not load utilities or optional backends;
 audio dependencies remain lazily imported when used. The standalone runtime
-does not depend on it. Configuration, protocols and module-specific helpers stay
-with their existing owners. The former root audio/logger import paths are removed.
+does not depend on it. Protocols live in `kayden/protocols/`, while module state
+and implementation remain module-owned. The former root audio/logger import
+paths are removed.
 
 ## Composition and configuration
 
@@ -105,8 +110,10 @@ this format and must not be reset during conversion.
 `packages/runtime/src/kayden_runtime/host.py` owns neutral lifecycle and composition
 changes. Its `composition.py` owns resolution, owner-scoped ports, validated Python
 protocol routing, contributions and subscriptions. `packages/kayden/src/kayden/application/host.py`
-subclasses that host for existing application connections and permission
-presentation. Application-specific configuration remains outside the standalone
+is a thin bootstrap subclass with no frontend connections. Generic,
+declaration-gated host services provide settings and composition management to
+any module. Permission prompts use an optional generic governance provider.
+Application-specific configuration remains outside the standalone
 runtime. The [Python protocol migration](runtime-package-boundary.md) is complete:
 all bundled public surfaces exchange validated data on the same router.
 
@@ -122,9 +129,10 @@ and presentation events. It uses contract clients, not provider objects.
 The native action module owns inference/tool iteration. The ordinary
 `modules/tools_service.py` module aggregates discovered tool contributions.
 Continuous input declares a worker task that reads its own device and submits
-through the conversation contract. Frontends declare a main-thread task and use
-local `FrontendAPI` connections; workflow commands/events cross the module boundary
-as protocol data, never connection objects.
+through the conversation contract. Qt, TUI, and Tauri declare main-thread tasks,
+requirements, and subscriptions using the same components as other modules.
+Their optional widget sessions are local to those tasks; workflow commands and
+events cross the module boundary as protocol data, never connection objects.
 
 The CLI starts the generic host and runs its main-thread attachment. Closing
 that attachment shuts down the composition. A composition can also be embedded

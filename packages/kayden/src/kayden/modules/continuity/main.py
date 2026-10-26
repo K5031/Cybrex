@@ -2,12 +2,10 @@
 
 import re
 
-from kayden.modules.conversation.components import (
-    CompactionPlan,
-    ConsolidationResult,
-    MemoryInterface,
-    MemoryView,
-)
+from kayden_runtime import KaydenModule, offer
+from kayden.protocols.tools import ToolProvider
+from kayden.support.memory_registration import memory_offer
+from kayden.protocols.memory_types import CompactionPlan, ConsolidationResult, MemoryView
 from kayden.modules.continuity.actions import MemoryActions
 from kayden.modules.continuity.store import ContinuityStore
 
@@ -58,13 +56,17 @@ Historical summary rules:
 - Do not invent facts."""
 
 
-class Module(MemoryInterface):
+class Module(KaydenModule):
     """Own active context, long-term memory, and searchable history."""
 
     def offers(self):
-        from kayden.modules.tools_service.protocols import ToolProvider
-        from kayden_runtime import offer
-        return (*super().offers(), offer(ToolProvider, self))
+        return (memory_offer(
+            append=self.append, recall=self.recall, view=self.view,
+            recent=self.recent, plan_compaction=self.plan_compaction,
+            prepare_compaction=self.prepare_compaction,
+            parse_compaction=self.parse_compaction,
+            commit_compaction=self.commit_compaction,
+        ), offer(ToolProvider, self))
 
     def __init__(
         self,

@@ -12,14 +12,14 @@ from types import MappingProxyType
 
 from .module import (
     CompositionChanged, CompositionSubscription, Contribution, ContributionSnapshot, DataSubscription, DiscoverySubscription,
-    Offer, Outcome, Requirement,
+    Offer, Outcome, Requirement, capability,
 )
 from .protocols import (
     _CONTEXT, ApplicationError, BoundaryError, Cancelled, CancellationToken,
     ExecutionContext, Limits, ProviderError, ValidatedStream, freeze, validate,
     definition_difference,
 )
-from .permissions import PermissionDenied
+from .permissions import InvocationContext, PermissionDenied
 
 
 @dataclass(frozen=True)
@@ -130,6 +130,15 @@ class Port:
             raise RuntimeError("invocation is unavailable during preparation")
         return self.__composition.invoke_data(self.__owner, via, address, operation,
                                               kwargs, self.__interrupt)
+
+    def invoke_user_action(self, via, address, operation, **kwargs):
+        """Invoke a displayed action from a trusted, cooperative user-input module."""
+        if self._staged is not None:
+            raise RuntimeError("invocation is unavailable during preparation")
+        return self.__composition.invoke_data(
+            self.__owner, via, address, operation, kwargs, self.__interrupt,
+            invocation=InvocationContext("user", True),
+        )
 
     def call(self, via, operation, *args, **kwargs):
         if self._staged is not None:
@@ -557,6 +566,26 @@ class Composition:
                     if not streaming:
                         scope.__exit__(None, None, None)
             return result
+
+    def call_governance(self, contract, operation, **kwargs):
+        """Call one optional runtime-governance provider through a validated offer."""
+        target = capability(contract)
+        with self.activity():
+            matches = [
+                (instance_id, offer)
+                for instance_id, registration in self.snapshot.modules.items()
+                for offer in registration.offers
+                if offer.contract == target
+            ]
+            if len(matches) != 1:
+                raise LookupError(f"expected one provider of {target.id}, found {len(matches)}")
+            instance_id, exported = matches[0]
+            if exported.policies.get(operation) is not None:
+                raise PermissionError("governance calls cannot request authorization")
+            return deepcopy(self._invoke(
+                exported, operation, (), kwargs, None,
+                requester="kayden-runtime", provider=instance_id,
+            ))
 
     def notify(self, event):
         """Publish a host event only to declared dynamic subscribers."""

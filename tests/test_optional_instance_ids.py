@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from kayden.config import module_instance_id, save_composition_selections, tomllib
-from kayden.modules.conversation.controls import ControlContribution
+from kayden.support.control_registration import ControlContribution
 from kayden_runtime import KaydenModule
 from kayden.application.host import Runtime
 from test_composition import Consumer, Provider
@@ -148,8 +148,8 @@ def test_duplicate_implicit_ids_are_not_silently_overwritten_when_saving(tmp_pat
 
 def test_bundled_short_form_composition_runs_without_ids_or_bindings(tmp_path):
     from kayden.config import DEFAULT_CONFIG
-    from kayden.modules.conversation.events import CoreTextDelta
-    from kayden.modules.conversation.frontend import AssistantText
+    from kayden.protocols.events import CoreTextDelta
+    from kayden.application.frontend import AssistantText
     from kayden.application.configuration import construct
     from test_workflow_composition import Core, UI
 

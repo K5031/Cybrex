@@ -319,7 +319,7 @@ def test_request_policy_is_enforced_at_generic_execution_boundary():
 
 
 def test_contribution_subscriptions_get_initial_and_replacement_snapshots():
-    from kayden.modules.conversation.controls import ControlContribution
+    from kayden.support.control_registration import ControlContribution
     snapshots = []
 
     class Controls(ControlModule):
@@ -371,7 +371,7 @@ def test_swapping_restarts_owned_worker_tasks():
 
 
 def test_public_descriptors_cannot_hide_callbacks_in_values():
-    from kayden.modules.conversation.controls import ControlContribution
+    from kayden.support.control_registration import ControlContribution
 
     class Leaky(ControlModule):
 

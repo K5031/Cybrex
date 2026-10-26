@@ -4,7 +4,7 @@ import unittest
 
 import requests
 
-from kayden.modules.conversation.events import CoreReasoningDelta, CoreTextDelta, CoreToolCall, CoreUsage
+from kayden.protocols.events import CoreReasoningDelta, CoreTextDelta, CoreToolCall, CoreUsage
 from kayden.modules.deepseek import Module as DeepSeekCore
 
 

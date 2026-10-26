@@ -1,6 +1,6 @@
 import unittest
 
-from kayden.modules.conversation.components import MemoryView
+from kayden.protocols.memory_types import MemoryView
 from kayden.modules.cloud_context import Module as CloudContext
 
 

@@ -3,7 +3,7 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.modules.conversation.components import MemoryView
+from kayden.protocols.memory_types import MemoryView
 
 
 fake_llama_cpp = ModuleType("llama_cpp")

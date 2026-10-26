@@ -3,8 +3,9 @@ import os
 from pathlib import Path
 import shutil
 
-from kayden.modules.conversation.components import ToolInterface
-from kayden_runtime.permissions import OperationDefinition, OperationPreview
+from kayden_runtime import KaydenModule, OperationDefinition, OperationPreview, offer
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import default_operation, tool_contributions
 
 
 DEFAULT_MAX_FILE_BYTES = 256 * 1024
@@ -12,7 +13,14 @@ MAX_RESULTS = 100
 MAX_PREVIEW_CHARACTERS = 24 * 1024
 
 
-class Module(ToolInterface):
+class Module(KaydenModule):
+    def offers(self):
+        return (offer(ToolProvider, self),)
+
+    def contributions(self):
+        return tool_contributions(__name__, self.schemas(), self.execute,
+                                  operation=self.operation, describe=self.describe_activity)
+
     """Read and modify files beneath explicitly allowed filesystem roots."""
 
     def __init__(
@@ -193,7 +201,7 @@ class Module(ToolInterface):
             "delete_path": ("Delete a filesystem path", "filesystem.delete"),
         }
         if name not in metadata:
-            return super().operation(name, arguments)
+            return default_operation(name, arguments)
         label, effect = metadata[name]
         decision = (
             "ask"

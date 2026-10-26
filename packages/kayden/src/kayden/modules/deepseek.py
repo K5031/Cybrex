@@ -4,22 +4,27 @@ from typing import Callable, Iterator
 
 import requests
 
-from kayden.modules.conversation.events import (
+from kayden.protocols.events import (
     CoreEvent,
     CoreReasoningDelta,
     CoreTextDelta,
     CoreToolCall,
     CoreUsage,
 )
-from kayden.modules.conversation.components import CoreInterface
+from kayden_runtime import KaydenModule
+from kayden.support.inference_registration import inference_offer
 from kayden.support.logging import get_logger
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
 
-class Module(CoreInterface):
+class Module(KaydenModule):
     runtime_kind = "cloud"
     reports_usage = True
+
+    def offers(self):
+        return (inference_offer(self.stream, self.interrupt, lambda: self.model,
+                                reports_usage=self.reports_usage),)
 
     def __init__(self, model="deepseek-flash", **kwargs):
         self.log = get_logger("DeepSeek")

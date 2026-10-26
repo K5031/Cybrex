@@ -1,9 +1,8 @@
-from kayden.modules.conversation.controls import ToolContribution
-from kayden.modules.conversation.components import ToolInterface
-from kayden_runtime.permissions import OperationDefinition
+from kayden.support.tool_registration import ToolContribution, default_operation
+from kayden_runtime import OperationDefinition
 
 
-class MemoryActions(ToolInterface):
+class MemoryActions:
     """Optional immediate actions for continuity's consolidated text memory."""
 
     def __init__(self, memory):
@@ -225,7 +224,7 @@ class MemoryActions(ToolInterface):
                 label=label,
                 effects=frozenset({"memory.delete"}),
             )
-        return super().operation(name, arguments)
+        return default_operation(name, arguments)
 
     def execute(self, name: str, arguments: dict) -> str:
         if name == "search_history":

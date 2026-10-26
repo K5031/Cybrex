@@ -2,20 +2,29 @@ import threading
 import pytest
 from helpers import ControlModule, ControlConsumer, control_connection
 
-from kayden.modules.tools_service.protocols import ToolCatalog as TOOLS
-from kayden.modules.conversation.controls import ControlContribution
-from kayden.modules.conversation.frontend import InvokeControl, PermissionRequested, ResolvePermission
-from kayden.modules.conversation.components import ToolInterface
-from kayden_runtime import KaydenModule, Requirement
+from kayden.protocols.tools import ToolCatalog as TOOLS
+from kayden.support.control_registration import ControlContribution
+from kayden.application.frontend import InvokeControl, PermissionRequested, ResolvePermission
+from kayden_runtime import KaydenModule, Requirement, offer
 from kayden.modules.tools_service import Module as Tools
-from kayden_runtime.permissions import OperationDefinition
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import tool_contributions
+from kayden_runtime.permissions import InvocationContext, OperationDefinition
+from kayden_runtime.governance import PermissionPrompt
 from kayden.application.host import Runtime
 
 
 def test_tool_contributions_use_the_host_broker():
     called = []
 
-    class Protected(ToolInterface):
+    class Protected(KaydenModule):
+        def offers(self):
+            return (offer(ToolProvider, self),)
+
+        def contributions(self):
+            return tool_contributions(__name__, self.schemas(), self.execute,
+                                      operation=self.operation)
+
         def schemas(self):
             return [{"type": "function", "function": {"name": "protected"}}]
 
@@ -72,10 +81,46 @@ def test_control_confirmation_uses_user_origin_and_exact_arguments():
             assert state["value"] is True
 
 
-def test_declaring_a_host_service_cannot_forge_a_user_connection():
+def test_declaring_an_unknown_host_service_does_not_create_a_connection():
     class Pretender(KaydenModule):
         host_services = frozenset({"open_connection"})
 
     with Runtime({"module": Pretender()}) as runtime:
-        with pytest.raises(PermissionError, match="host-launched attachment"):
+        with pytest.raises(PermissionError, match="unknown host service"):
             runtime.communication.port("module").host("open_connection", lambda command: None)
+
+
+def test_permission_prompt_is_an_ordinary_offer_without_a_ui_module():
+    received = []
+
+    class PromptProvider(KaydenModule):
+        def offers(self):
+            return (offer(PermissionPrompt, None, handlers={"ask": self.ask}),)
+
+        def ask(self, prompt):
+            received.append(prompt)
+            return prompt["arguments"] == {"path": "one"}
+
+    operation = OperationDefinition("test.write", "Write", default_decision="ask")
+    with Runtime({"prompt": PromptProvider()}) as runtime:
+        assert runtime.permissions.authorize(operation, {"path": "one"}, InvocationContext("model"))
+        assert not runtime.permissions.authorize(operation, {"path": "two"}, InvocationContext("model"))
+    assert [item["arguments"] for item in received] == [
+        {"path": "one"}, {"path": "two"},
+    ]
+
+
+def test_missing_or_failing_prompt_provider_denies_without_a_ui_module():
+    operation = OperationDefinition("test.write", "Write", default_decision="ask")
+
+    class FailingPrompt(KaydenModule):
+        def offers(self):
+            return (offer(PermissionPrompt, self),)
+
+        def ask(self, prompt):
+            raise RuntimeError("broken")
+
+    with Runtime({"other": KaydenModule()}) as runtime:
+        assert not runtime.permissions.authorize(operation, {}, InvocationContext("model"))
+    with Runtime({"prompt": FailingPrompt()}) as runtime:
+        assert not runtime.permissions.authorize(operation, {}, InvocationContext("model"))

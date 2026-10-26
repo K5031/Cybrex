@@ -4,7 +4,7 @@ import unittest
 
 import requests
 
-from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall, CoreUsage
+from kayden.protocols.events import CoreTextDelta, CoreToolCall, CoreUsage
 from kayden.modules.openai import Module as OpenAICore
 
 

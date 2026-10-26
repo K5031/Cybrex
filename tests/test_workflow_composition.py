@@ -1,12 +1,17 @@
-from pathlib import Path
 import threading
 
-from kayden.modules.conversation.events import CoreTextDelta, CoreToolCall
-from kayden.modules.conversation.frontend import (
-    AssistantText, DraftChanged, FinishCapture, StartCapture, SubmitMessage, TurnFinished,
+from kayden.protocols.events import CoreTextDelta, CoreToolCall
+from kayden.application.frontend import (
+    AssistantText, DraftChanged, FinishCapture, StartCapture, SubmitMessage,
+    TurnFinished, UserMessage,
 )
-from kayden.modules.conversation.components import (
-    CoreInterface, FrontendInterface, ManualInputInterface, OutputInterface, ToolInterface,
+from kayden_runtime import KaydenModule, Requirement, offer
+from kayden.support.inference_registration import inference_offer
+from kayden.protocols.tools import ToolProvider
+from kayden.support.tool_registration import tool_contributions
+from kayden.protocols.conversation import Conversation as ConversationProtocol, Controls
+from kayden.support.conversation_attachments import (
+    capture_offer, frontend_task, output_offer, presentation_composition_subscription, presentation_subscription,
 )
 from kayden.modules.native_action import Module as NativeAction
 from kayden.modules.cloud_context import Module as CloudContext
@@ -16,9 +21,14 @@ from kayden.modules.conversation import Module as Conversation
 from kayden.application.host import Runtime
 
 
-class Core(CoreInterface):
+class Core(KaydenModule):
     model = "test"
     reports_usage = True
+
+    def offers(self):
+        return (inference_offer(self.stream, self.interrupt, lambda: self.model,
+                                reports_usage=self.reports_usage,
+                                supports_tools=getattr(self, "supports_tools", True)),)
 
     def __init__(self):
         self.calls = 0
@@ -34,7 +44,13 @@ class Core(CoreInterface):
         pass
 
 
-class Tool(ToolInterface):
+class Tool(KaydenModule):
+    def offers(self):
+        return (offer(ToolProvider, self),)
+
+    def contributions(self):
+        return tool_contributions(__name__, self.schemas(), self.execute)
+
     def schemas(self):
         return [{"type": "function", "function": {
             "name": "echo", "parameters": {"type": "object"},
@@ -44,7 +60,22 @@ class Tool(ToolInterface):
         return arguments["text"]
 
 
-class UI(FrontendInterface):
+class UI(KaydenModule):
+    communication_mode = "dynamic"
+    requirements = {"conversation": Requirement(ConversationProtocol),
+                    "controls": Requirement(Controls, many=True)}
+    host_services = frozenset({"apply_composition", "refresh_contributions"})
+
+    def subscriptions(self):
+        def connection():
+            return getattr(self, "_connection", None)
+        return (presentation_subscription(connection),
+                presentation_composition_subscription(lambda: self._port, connection))
+
+    def tasks(self):
+        return (frontend_task(self._port, self.run, None,
+                              lambda connection: setattr(self, "_connection", connection)),)
+
     def __init__(self):
         self.events = []
 
@@ -64,7 +95,11 @@ class UI(FrontendInterface):
             unsubscribe()
 
 
-class Output(OutputInterface):
+class Output(KaydenModule):
+    def offers(self):
+        return (output_offer(self.send, lambda message: None,
+                             self.interrupt, self.flush),)
+
     def __init__(self):
         self.text = ""
 
@@ -136,13 +171,18 @@ def test_workflow_can_be_replaced_while_the_ui_connection_stays_open(tmp_path):
     class StayingUI(UI):
         def run(self, api):
             self.api = api
-            finishes = []
+            current_user = None
 
             def receive(event):
+                nonlocal current_user
                 self.events.append(event)
+                if isinstance(event, UserMessage):
+                    current_user = event.text
                 if isinstance(event, TurnFinished):
-                    finishes.append(event)
-                    (first_done if len(finishes) == 1 else second_done).set()
+                    if current_user == "first":
+                        first_done.set()
+                    elif current_user == "second":
+                        second_done.set()
             unsubscribe = api.subscribe(receive)
             try:
                 api.send(SubmitMessage("first"))
@@ -180,8 +220,12 @@ def test_workflow_can_be_replaced_while_the_ui_connection_stays_open(tmp_path):
 
 
 def test_manual_capture_still_creates_a_draft_without_submitting(tmp_path):
-    class Capture(ManualInputInterface):
+    class Capture(KaydenModule):
         capture_label = "Mic"
+
+        def offers(self):
+            return (capture_offer(self.capture_label, self.start_capture,
+                                  self.finish_capture, self.cancel_capture),)
 
         def start_capture(self):
             pass

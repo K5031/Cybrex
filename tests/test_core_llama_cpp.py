@@ -4,7 +4,7 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.modules.conversation.events import CoreTextDelta
+from kayden.protocols.events import CoreTextDelta
 
 
 fake_llama_cpp = ModuleType("llama_cpp")

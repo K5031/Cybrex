@@ -3,7 +3,7 @@ import threading
 from contextlib import closing
 
 from kayden.config import load_system_prompt
-from kayden.modules.conversation.events import (
+from kayden.protocols.events import (
     CoreTextDelta,
     TextDelta,
     ToolFinished,
@@ -11,7 +11,7 @@ from kayden.modules.conversation.events import (
     TurnRequest,
     UsageReported,
 )
-from kayden.modules.conversation.frontend import (
+from kayden.application.frontend import (
     AssistantText,
     CancelCapture,
     CaptureConfigured,
@@ -23,6 +23,8 @@ from kayden.modules.conversation.frontend import (
     InterruptTurn,
     ModelsConfigured,
     ModulesConfigured,
+    PermissionRequested,
+    ResolvePermission,
     SelectModel,
     StartCapture,
     StatusChanged,
@@ -33,14 +35,14 @@ from kayden.modules.conversation.frontend import (
     UserMessage,
 )
 from kayden.support.logging import get_logger
-from kayden.modules.chatgpt.protocols import Inference as INFERENCE
-from kayden.modules.continuity.protocols import Memory as MEMORY
-from kayden.modules.cloud_context.protocols import Context as CONTEXT
-from kayden.modules.native_action.protocols import Turn as TURN
-from .protocols import Capture as CAPTURE, Output as OUTPUT, Conversation, Controls
-from kayden_runtime import CompositionSubscription, Requirement
+from kayden.protocols.inference import Inference as INFERENCE
+from kayden.protocols.memory import Memory as MEMORY
+from kayden.protocols.context import Context as CONTEXT
+from kayden.protocols.turn import Turn as TURN
+from kayden.protocols.conversation import Capture as CAPTURE, Output as OUTPUT, Conversation, Controls
+from kayden_runtime import CompositionSubscription, Diagnostics, PermissionPrompt, Requirement
 from .clients import Client
-from .serialization import Publisher, application_errors, presentation_event
+from kayden.support.assistant_serialization import Publisher, application_errors, presentation_event
 
 
 log = get_logger("Application")
@@ -194,7 +196,7 @@ class Module:
         "output": Requirement(OUTPUT, many=True),
         "controls": Requirement(Controls, many=True),
     }
-    host_services = frozenset({"identity", "has_connections", "catalog"})
+    host_services = frozenset({"setting", "catalog"})
     communication_mode = "dynamic"
 
     def subscriptions(self):
@@ -225,13 +227,17 @@ class Module:
         self._frontend = None
         self._frontend_condition = threading.Condition()
         self._idle_condition = threading.Condition()
+        self._prompt_lock = threading.Lock()
+        self._prompt_gate = threading.Lock()
+        self._prompts = {}
 
     def offers(self):
         from kayden_runtime import offer
         return (offer(Conversation, self, handlers={
             "command": application_errors(lambda command: self.command(presentation_event(command, command=True))),
             "connect": application_errors(self.connect),
-        }),)
+        }), offer(PermissionPrompt, None, handlers={"ask": self.ask_permission}),
+            offer(Diagnostics, None, handlers={"report": self.report_diagnostic}))
 
     def attach(self, port):
         self._port = port
@@ -241,11 +247,6 @@ class Module:
 
     def activate(self):
         self._started = True
-        if self._port.host("has_connections"):
-            self._frontend = Publisher(self._port)
-            self._configure_models(self._frontend)
-            self._configure_modules(self._frontend)
-            self._refresh_controls(self._frontend)
 
     def tasks(self):
         from kayden_runtime import Task
@@ -259,6 +260,9 @@ class Module:
         self.stopping.set()
         self.interrupted.set()
         self.pending.put(_STOP)
+        with self._prompt_lock:
+            for event, _state in self._prompts.values():
+                event.set()
         with self._frontend_condition:
             self._frontend_condition.notify_all()
         with self._idle_condition:
@@ -270,7 +274,7 @@ class Module:
     def connect(self):
         with self._frontend_condition:
             if self._frontend is not None:
-                raise RuntimeError("a frontend is already attached")
+                return
             connection = Publisher(self._port)
             self._frontend = connection
             self._frontend_condition.notify_all()
@@ -280,6 +284,51 @@ class Module:
         with self._frontend_condition:
             self._frontend = None
             self._frontend_condition.notify_all()
+        with self._prompt_lock:
+            for event, _state in self._prompts.values():
+                event.set()
+
+    def ask_permission(self, prompt):
+        with self._prompt_gate:
+            return self._ask_permission(prompt)
+
+    def _ask_permission(self, prompt):
+        with self._frontend_condition:
+            frontend = self._frontend
+        if frontend is None or self.stopping.is_set():
+            return False
+        event, state = threading.Event(), {"allow": False}
+        with self._prompt_lock:
+            self._prompts[prompt["request_id"]] = (event, state)
+        try:
+            frontend._publish(PermissionRequested(
+                prompt["request_id"], prompt["operation_id"], prompt["label"],
+                prompt["arguments"], tuple(prompt["effects"]), prompt["origin"],
+                prompt["explicit"], prompt["preview_kind"],
+                prompt["preview_title"], prompt["preview_content"],
+            ))
+            while not event.wait(.1):
+                if self.stopping.is_set() or self._current_frontend() is None:
+                    return False
+            return state["allow"] and not self.stopping.is_set()
+        finally:
+            with self._prompt_lock:
+                self._prompts.pop(prompt["request_id"], None)
+
+    def resolve_permission(self, request_id, allow):
+        if not isinstance(allow, bool):
+            raise TypeError("permission response must be boolean")
+        with self._prompt_lock:
+            if request_id not in self._prompts:
+                raise ValueError("permission request is no longer active")
+            event, state = self._prompts[request_id]
+            state["allow"] = allow
+            event.set()
+
+    def report_diagnostic(self, message):
+        frontend = self._current_frontend()
+        if frontend is not None:
+            frontend._publish(StatusChanged(message))
 
     @property
     def is_running(self):
@@ -313,13 +362,15 @@ class Module:
             self.finish_capture()
         elif isinstance(command, CancelCapture):
             self.cancel_capture()
+        elif isinstance(command, ResolvePermission):
+            self.resolve_permission(command.request_id, command.allow)
         else:
             raise TypeError(f"unsupported frontend command: {type(command).__name__}")
 
     def _configure_frontend(self, frontend):
         memory = Client(self._port, "memory")
         frontend._publish(IdentityConfigured(
-            self._port.host("identity")
+            self._port.host("setting", "assistant_name", "Kayden")
         ))
 
         self._configure_models(frontend)

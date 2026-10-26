@@ -3,7 +3,8 @@
 import queue
 import threading
 
-from kayden.modules.conversation.components import OutputInterface
+from kayden_runtime import KaydenModule
+from kayden.support.conversation_attachments import output_offer
 from kayden.support.audio import ensure_audio_ready, resolve_output_device
 from kayden.support.logging import get_logger
 from kayden.support.speech import ends_sentence, text_for_speech
@@ -29,7 +30,13 @@ def _drain(pending):
             return
 
 
-class Module(OutputInterface):
+class Module(KaydenModule):
+    def offers(self):
+        return (output_offer(self.send, self.status, self.interrupt, self.flush),)
+
+    def status(self, message: str) -> None:
+        pass
+
     def __init__(self, model_dir=None, speaker_id=3, speed=1.0, num_threads=2, device=None,
                  download_model=True, cache_dir=None):
         self.log = get_logger("Sherpa TTS")

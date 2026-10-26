@@ -38,14 +38,15 @@ def test_category_qualified_package_aliases_are_not_available():
         construct("kayden.core.deepseek")
 
 
-def test_frontend_selection_replaces_provider_and_persists_canonical_package(tmp_path):
-    from kayden.modules.conversation.frontend import ApplyModuleSelections, ModulesConfigured
+def test_module_selection_replaces_provider_and_persists_canonical_package(tmp_path):
+    class ManagerClient(Consumer):
+        host_services = frozenset({"apply_composition"})
 
     original = Provider("old")
     factories = {
         "example.old": SimpleNamespace(load=lambda: lambda: original),
         "example.new": SimpleNamespace(load=lambda: lambda: Provider("new")),
-        "example.client": SimpleNamespace(load=lambda: Consumer),
+        "example.client": SimpleNamespace(load=lambda: ManagerClient),
     }
     path = tmp_path / "config.toml"
     path.write_text('# keep me\n[[modules]]\nid = "service"\npackage = "example.old"\n'
@@ -53,13 +54,11 @@ def test_frontend_selection_replaces_provider_and_persists_canonical_package(tmp
     with patch("kayden.application.configuration.packages", return_value=factories):
         with Runtime.from_config(tomllib.loads(path.read_text())) as host:
             host.manager.path = path
-            connection = host._open_connection(lambda command: None)
-            events = []
-            connection.subscribe(events.append)
-            connection.send(ApplyModuleSelections({"service": ["example.new"]}))
+            host.communication.port("client").host(
+                "apply_composition", {"service": ["example.new"]},
+            )
             assert original.stopped
             assert host.communication.port("client").call("forecast", "forecast", city="London") == "London: new"
-            assert any(isinstance(event, ModulesConfigured) for event in events)
             assert host.manager.records["service"]["package"] == "example.new"
     assert tomllib.loads(path.read_text())["modules"][0]["package"] == "example.new"
     assert path.read_text().startswith("# keep me")

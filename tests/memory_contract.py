@@ -1,4 +1,4 @@
-from kayden.modules.conversation.components import ConsolidationResult
+from kayden.protocols.memory_types import ConsolidationResult
 
 
 class MemoryContractTests:
