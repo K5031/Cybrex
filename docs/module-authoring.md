@@ -133,6 +133,57 @@ some configured consumer must require or discover what it provides. For local
 development, reinstall an editable package after changing its entry-point
 metadata.
 
+### Advertise replacement compatibility
+
+An optional manifest lets the Modules picker inspect your package without
+importing it or running its constructor. Generate it from your declarations:
+
+```bash
+kayden module manifest example.hello_provider --output src/hello_module/module.toml
+```
+
+Generation **does run the constructor**, then inspects `offers()` and
+`requirements` and calls `stop()`. Use `--options '{"setting": "value"}'` when
+needed. No offered operation, lifecycle activation hook, or task is executed.
+Generation bypasses the existing manifest check so it can repair stale metadata.
+It emits operational fields; optional descriptions can be added afterwards.
+
+For a package entry point such as `hello_module:Module`, include `module.toml`
+alongside `__init__.py`. For a single file entry point such as
+`hello_module.weather:Module` pointing to `weather.py`, use
+`weather.module.toml` alongside that file. Include these resources in your wheel:
+
+```toml
+[tool.setuptools.package-data]
+"*" = ["module.toml", "*.module.toml"]
+```
+
+The manifest identifies the **package**, and records its provided and required
+protocol names, versions, structural fingerprints, attributes, and requirement
+restrictions. Generate fingerprints rather than maintaining them by hand.
+The Python loader locates manifests from the installed entry point without
+executing parent packages. Regular filesystem installs and ordinary `src`
+editable installs are supported; custom import loaders and binary execution
+bridges are not implemented.
+
+After constructing a package, loading and `kayden module check` reject a manifest
+that differs from its actual declarations, before handing it to the runtime for
+composition/activation. Regenerate the file when those declarations change.
+In schema 1 these declarations must be stable across constructor options; a
+package whose options change its protocol shape should omit the manifest until
+it can advertise a stable contract. Descriptions do not affect compatibility.
+Directly supplied objects in `Runtime({...})` have no package metadata; custom
+loaders can use `describe_module`, `normalize_module_manifest`,
+`validate_module_manifest`, and `replacement_compatibility` from
+`kayden_runtime` to apply the same checks.
+
+A suggested replacement preserves offered protocols and attributes. It may
+still fail composition validation because of its own dependencies, bindings,
+contributions, or lifecycle. Matching requirements does not make modules with
+no offers interchangeable, and matching offers does not prove identical task
+behavior or contributions. A manifest grants no permissions. Missing manifests
+leave explicit configuration available but exclude automatic suggestions.
+
 ### Check an installed module
 
 Run `kayden module check example.hello_provider` after installing its entry

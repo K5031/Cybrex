@@ -222,11 +222,19 @@ id = "ui"
 package = "kayden.tui"  # or kayden.qt / kayden.tauri
 ```
 
-The Qt frontend is the pip-only desktop option. Install its module dependency,
+The Qt frontend's Python dependencies are available through pip. Install them,
 then select it in the config:
 
 ```bash
 pip install "kayden[qt]"
+```
+
+Minimal Debian/Ubuntu installations also need Qt's system graphics libraries,
+even when running the offscreen test with software rendering:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y libegl1 libgl1
 ```
 
 ```toml
@@ -434,7 +442,7 @@ terminal input. No old category registry or runtime adapter is loaded.
 |---|---|---|
 | frontend | `tui` | Full-screen terminal chat with streaming, scrolling, and interruption |
 | frontend | `tauri` | React/Tauri desktop chat with full and compact floating layouts |
-| frontend | `qt` | Native PySide6/QML desktop chat installable entirely through pip |
+| frontend | `qt` | Native PySide6/QML desktop chat with pip-installable Python dependencies |
 | input | `dictation` | Push-to-talk Faster Whisper input with VAD and editable transcripts |
 | input | `whisper` | Optional microphone input available to every frontend |
 | output | `sherpa_tts` | Optional Sherpa-ONNX/Kokoro speech output with automatic model setup |
@@ -522,9 +530,17 @@ runtime.swap({
 })
 ```
 
-The Qt frontend exposes the same mechanism through its **Modules** dialog. It
-lists configured instances and installed packages. Changes are staged together,
-validated, activated at a safe boundary, and written back to `config.toml`.
+The Qt frontend exposes the same mechanism through its **Modules** dialog. Each
+configured instance has one package selector. The menu keeps the configured
+package and lists installed alternatives whose manifests preserve its offered
+protocols and attributes. For example, a context-policy instance lists
+`cloud_context` and `local_context`, not speech outputs. Modules without offers
+(including current frontends) have no automatically verified alternatives;
+change their package explicitly in `config.toml`. Matching dependencies alone
+does not prove replacement compatibility. Packages without manifests remain
+usable in configuration but are not suggested as replacements. Changes are staged
+together, validated on Apply, activated at a safe boundary, and written back to
+`config.toml`.
 An active main-thread UI must detach before its own provider is replaced.
 
 A turn that is already running finishes with the exact module generation it began

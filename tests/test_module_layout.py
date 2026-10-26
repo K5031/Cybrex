@@ -51,9 +51,12 @@ class ModuleLayoutTests(unittest.TestCase):
         actual = {
             path.stem if path.is_file() else path.name
             for path in MODULES.iterdir()
-            if not path.name.startswith("__")
+            if not path.name.startswith("__") and not path.name.endswith(".module.toml")
         }
         self.assertEqual(actual, expected)
+        self.assertEqual({path.name.removesuffix(".module.toml")
+                          for path in MODULES.glob("*.module.toml")},
+                         {name for name in expected if (MODULES / f"{name}.py").is_file()})
         for name in expected:
             with self.subTest(module=name):
                 self.assertEqual(DECLARED_MODULES[f"kayden.{name}"], f"kayden.modules.{name}:Module")

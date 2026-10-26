@@ -16,6 +16,10 @@ from .permissions import (
 from .governance import Diagnostics, PermissionPrompt
 from .host import Runtime
 from .composition import Composition
+from .manifests import (
+    describe_module, normalize_module_manifest, protocol_fingerprint,
+    replacement_compatibility, validate_module_manifest,
+)
 
 __all__ = [
     "ApplicationError", "BoundaryError", "Cancelled", "CancellationToken",
@@ -25,6 +29,8 @@ __all__ = [
     "Doc", "Event", "ExecutionContext", "KaydenModule", "Length", "Limits",
     "Offer", "OperationDefinition", "OperationPreview", "Outcome",
     "PermissionDenied", "PermissionPrompt", "ProviderError", "Range",
-    "Requirement", "Runtime", "Task", "current_context", "normalize_protocol",
-    "offer", "protocol", "request", "stream", "validate_permission_rules",
+    "Requirement", "Runtime", "Task", "current_context", "describe_module",
+    "normalize_module_manifest", "normalize_protocol", "offer", "protocol",
+    "protocol_fingerprint", "replacement_compatibility", "request", "stream",
+    "validate_module_manifest", "validate_permission_rules",
 ]

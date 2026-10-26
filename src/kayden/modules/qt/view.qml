@@ -464,7 +464,7 @@ ApplicationWindow {
                         font.bold: true
                     }
                     Label {
-                        text: "Installed packages are validated on Apply. Set package options in config.toml."
+                        text: "Showing declared protocol matches. Full validation runs on Apply."
                         color: "#8a8a8a"
                         font.pixelSize: 12
                     }
@@ -512,32 +512,95 @@ ApplicationWindow {
                                 font.capitalization: Font.AllUppercase
                             }
 
+                            ComboBox {
+                                id: packagePicker
+                                objectName: "modulePackagePicker"
+                                visible: !categoryBlock.category.multiple
+                                enabled: !root.moduleApplying
+                                width: Math.min(parent.width, 400)
+                                height: 38
+                                model: (categoryBlock.category.optional
+                                    ? [{"id": "", "name": "Off"}] : []).concat(
+                                        categoryBlock.category.options)
+                                textRole: "name"
+                                valueRole: "id"
+                                leftPadding: 13
+                                rightPadding: 34
+                                currentIndex: {
+                                    var selected = root.moduleDraft[categoryBlock.category.id] || []
+                                    var chosen = selected.length > 0 ? selected[0] : ""
+                                    for (var index = 0; index < count; index++) {
+                                        if (valueAt(index) === chosen)
+                                            return index
+                                    }
+                                    return -1
+                                }
+
+                                contentItem: Text {
+                                    text: packagePicker.displayText
+                                    color: packagePicker.enabled ? "#ececec" : "#737373"
+                                    font.pixelSize: 13
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                                indicator: Text {
+                                    x: packagePicker.width - width - 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "⌄"
+                                    color: "#8ab4f8"
+                                    font.pixelSize: 17
+                                }
+                                background: Rectangle {
+                                    radius: 9
+                                    color: packagePicker.hovered ? "#292929" : "#2f2f2f"
+                                    border.width: 1
+                                    border.color: packagePicker.activeFocus ? "#8ab4f8" : "#404040"
+                                    opacity: packagePicker.enabled ? 1 : 0.6
+                                }
+                                delegate: ItemDelegate {
+                                    id: packageOption
+                                    required property int index
+                                    width: packagePicker.width
+                                    height: 38
+                                    text: packagePicker.textAt(index)
+                                    highlighted: packagePicker.highlightedIndex === index
+
+                                    contentItem: Text {
+                                        text: packageOption.text
+                                        color: "#ececec"
+                                        font.pixelSize: 13
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                    background: Rectangle {
+                                        color: packageOption.highlighted ? "#404040"
+                                            : packageOption.hovered ? "#292929" : "#111111"
+                                    }
+                                }
+                                onActivated: {
+                                    if (currentValue === "")
+                                        root.disableOptionalModule(categoryBlock.category.id)
+                                    else
+                                        root.setModuleSelected(categoryBlock.category.id,
+                                            currentValue, false)
+                                }
+                            }
+
                             Flow {
+                                visible: categoryBlock.category.multiple
                                 width: parent.width
                                 spacing: 8
 
-                                NightButton {
-                                    visible: categoryBlock.category.optional
-                                        && !categoryBlock.category.multiple
-                                    text: (root.moduleDraft[categoryBlock.category.id] || []).length === 0
-                                        ? "✓ Off" : "Off"
-                                    onClicked: root.disableOptionalModule(
-                                        categoryBlock.category.id)
-                                }
-
                                 Repeater {
                                     model: categoryBlock.category.options
-
                                     delegate: NightButton {
                                         required property var modelData
                                         property var option: modelData
                                         text: (root.moduleSelected(
                                             categoryBlock.category.id,
-                                            option.id) ? "✓ " : option.validated ? "" : "? ") + option.name
+                                            option.id) ? "✓ " : "") + option.name
                                         onClicked: root.setModuleSelected(
-                                            categoryBlock.category.id,
-                                            option.id,
-                                            categoryBlock.category.multiple)
+                                            categoryBlock.category.id, option.id, true)
                                     }
                                 }
                             }

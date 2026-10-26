@@ -1,7 +1,9 @@
 from kayden.support.audio import audio_diagnostics
 from kayden.application.host import Runtime
 import argparse
+from contextlib import redirect_stdout
 import json
+from pathlib import Path
 import sys
 import traceback
 import warnings
@@ -61,10 +63,34 @@ def main(argv=None):
     check.add_argument("--options", help="constructor options as a JSON object")
     check.add_argument("--config", help="also validate real composition in this TOML config")
     check.add_argument("--verbose", action="store_true", help="show a traceback when validation fails")
+    manifest = module_commands.add_parser(
+        "manifest", help="generate a manifest from an installed module (runs its constructor)"
+    )
+    manifest.add_argument("package", help="installed kayden.modules entry-point ID")
+    manifest.add_argument("--options", help="constructor options as a JSON object")
+    manifest.add_argument("--output", help="write TOML to this file instead of stdout")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _doctor()
     if args.command == "module":
+        if args.module_command == "manifest":
+            from kayden.application.manifests import manifest_toml
+            from kayden.application.module_check import generate_manifest
+            try:
+                options = json.loads(args.options) if args.options is not None else {}
+                if not isinstance(options, dict):
+                    raise ValueError("--options must be a JSON object")
+                # Constructor diagnostics must not contaminate TOML on stdout.
+                with redirect_stdout(sys.stderr):
+                    text = manifest_toml(generate_manifest(args.package, options))
+                if args.output:
+                    Path(args.output).write_text(text, encoding="utf-8")
+                else:
+                    print(text, end="")
+            except Exception as error:
+                print(f"Manifest generation failed for {args.package}: {error}", file=sys.stderr)
+                return 1
+            return 0
         return _check_module(args.package, args.options, args.config, args.verbose)
     with Runtime.from_config() as runtime:
         runtime.run()

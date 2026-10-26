@@ -1,0 +1,9 @@
+schema = 1
+package = "kayden.terminal_output"
+requires = []
+
+[[offers]]
+protocol = "kayden.output"
+version = "1"
+definition = "sha256:6efa3388353c562be181ab892fb454eab33cf16007653d6a01b1ab43f2d9c6ff"
+attributes = {  }

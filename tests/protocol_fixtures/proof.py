@@ -17,8 +17,15 @@ def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
 
 builtins.__import__ = guarded_import
 
-from kayden_runtime import Composition, Runtime
+from kayden_runtime import (Composition, Runtime, describe_module,
+                            replacement_compatibility, validate_module_manifest)
 from protocol_fixtures import adapter, alternate, consumer, kelvin, provider
+
+first = describe_module("example.sensor", provider.Module())
+validate_module_manifest(first, provider.Module())
+assert replacement_compatibility(first, first) == "compatible"
+assert replacement_compatibility(describe_module("example.monitor", consumer.ReaderModule()),
+                                 describe_module("another.monitor", consumer.ReaderModule())) == "unverified"
 
 with Runtime({"sensor": provider.Module(), "monitor": consumer.Module()}) as runtime:
     port = runtime.communication.port("monitor")

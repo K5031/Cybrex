@@ -46,6 +46,26 @@ print('installed Kayden application proof passed')
 """
 
 
+MANIFEST_PROOF = """
+import sys
+from kayden.application.configuration import packages, construct
+from kayden.application.manifests import read_manifest
+from kayden_runtime import replacement_compatibility
+
+entries = packages()
+manifests = {name: read_manifest(entry) for name, entry in entries.items()}
+assert all(manifests.values())
+assert not any(name.startswith('kayden.modules.') for name in sys.modules)
+assert replacement_compatibility(manifests['kayden.cloud_context'],
+                                 manifests['kayden.local_context']) == 'compatible'
+assert replacement_compatibility(manifests['kayden.cloud_context'],
+                                 manifests['kayden.sherpa_tts']) == 'incompatible'
+assert replacement_compatibility(manifests['kayden.qt'], manifests['kayden.tui']) == 'unverified'
+construct('kayden.clock')  # Checks the packaged manifest against a real instance.
+print('installed module manifest proof passed')
+"""
+
+
 def check_contents(wheel):
     with ZipFile(wheel) as archive:
         names = archive.namelist()
@@ -69,6 +89,13 @@ def check_contents(wheel):
             expected = tomllib.load(project_file)['project']['entry-points']['kayden.modules']
         if actual != expected:
             raise AssertionError('built wheel module entry points differ from project metadata')
+        for package, entry in actual.items():
+            module = entry.split(':')[0].replace('.', '/')
+            path = (module + '/module.toml' if module + '/__init__.py' in names
+                    else module + '.module.toml')
+            manifest = tomllib.loads(archive.read(path).decode())
+            if manifest.get('package') != package or manifest.get('schema') != 1:
+                raise AssertionError(f'invalid packaged module manifest: {package}')
 
 
 def run_isolated(wheel, fixtures, work):
@@ -83,6 +110,10 @@ def run_isolated(wheel, fixtures, work):
     subprocess.run([sys.executable, '-I', '-S', '-c',
                     f'import sys; sys.path.insert(0, {str(target)!r})\n' + APPLICATION_PROOF],
                    cwd=work, check=True)
+    if sys.version_info >= (3, 11):
+        subprocess.run([sys.executable, '-I', '-S', '-c',
+                        f'import sys; sys.path.insert(0, {str(target)!r})\n' + MANIFEST_PROOF],
+                       cwd=work, check=True)
 
 
 def run_with_dependencies(wheel, work):
@@ -91,6 +122,7 @@ def run_with_dependencies(wheel, work):
     python = environment / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
     subprocess.run([str(python), '-m', 'pip', 'install', str(wheel)], check=True)
     subprocess.run([str(python), '-I', '-c', APPLICATION_PROOF], cwd=work, check=True)
+    subprocess.run([str(python), '-I', '-c', MANIFEST_PROOF], cwd=work, check=True)
     subprocess.run([str(python), '-I', '-m', 'kayden.cli', 'module', 'check',
                     'kayden.clock'], cwd=work, check=True)
 
@@ -101,6 +133,8 @@ def run_sdist(sdist, work):
     python = environment / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
     subprocess.run([str(python), '-m', 'pip', 'install', '--no-deps', str(sdist)], check=True)
     subprocess.run([str(python), '-I', '-c', APPLICATION_PROOF], cwd=work, check=True)
+    if sys.version_info >= (3, 11):
+        subprocess.run([str(python), '-I', '-c', MANIFEST_PROOF], cwd=work, check=True)
 
 
 def main():

@@ -1,0 +1,90 @@
+schema = 1
+package = "kayden.conversation"
+
+[[offers]]
+protocol = "kayden.conversation"
+version = "1"
+definition = "sha256:3eb8298d7325579500cf397350f69225d2edf98b67d91bd45bcfd82dfe92c84f"
+attributes = {  }
+
+[[offers]]
+protocol = "kayden.runtime.diagnostics"
+version = "1"
+definition = "sha256:e58828cc206a40044f67f344faa42cf2f0253429c9ba2b0e4baf807167b1dc44"
+attributes = {  }
+
+[[offers]]
+protocol = "kayden.runtime.permission_prompt"
+version = "1"
+definition = "sha256:0ed461a408df655693b0ae4018a8460f078e8b3022e982ad70e632c38b33f833"
+attributes = {  }
+
+[[requires]]
+protocol = "kayden.turn"
+version = "1"
+definition = "sha256:cae1aad44be5940438898d2f9cb26adb027377d449c58a026f6481b09959e7b9"
+attributes = {  }
+name = "action"
+optional = false
+many = false
+minimum = 0
+
+[[requires]]
+protocol = "kayden.context"
+version = "2"
+definition = "sha256:85564ec4b5fc82a8b8fcacd42c2596c46dca2c5b3a202163e330cfa55691fd13"
+attributes = {  }
+name = "context"
+optional = false
+many = false
+minimum = 0
+
+[[requires]]
+protocol = "kayden.controls"
+version = "1"
+definition = "sha256:ce3977da6dee603c7908670bd94d6a3172096d9f9f1474327792d476db0030bb"
+attributes = {  }
+name = "controls"
+optional = false
+many = true
+minimum = 0
+
+[[requires]]
+protocol = "kayden.inference"
+version = "2"
+definition = "sha256:946b043a6ecd104ea49db0129118fca00e1747af9668a1f0b9283aed1032794b"
+attributes = {  }
+name = "core"
+optional = false
+many = false
+minimum = 0
+
+[[requires]]
+protocol = "kayden.capture"
+version = "1"
+definition = "sha256:408f039fc6b9030b71a0e17d8374bd512a106e1f43a3dcb65f44ba1af96b130f"
+attributes = {  }
+name = "input"
+optional = true
+many = false
+minimum = 0
+
+[[requires]]
+protocol = "kayden.memory"
+version = "2"
+definition = "sha256:f5f21955e765817d3d9d5b36ce39c2c49b2eea2edeb3d0f1ccd85e0ffadece44"
+attributes = {  }
+name = "memory"
+optional = false
+many = false
+minimum = 0
+
+[[requires]]
+protocol = "kayden.output"
+version = "1"
+definition = "sha256:6efa3388353c562be181ab892fb454eab33cf16007653d6a01b1ab43f2d9c6ff"
+attributes = {  }
+name = "output"
+optional = false
+many = true
+minimum = 0

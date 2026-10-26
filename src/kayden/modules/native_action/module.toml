@@ -1,0 +1,28 @@
+schema = 1
+package = "kayden.native_action"
+
+[[offers]]
+protocol = "kayden.turn"
+version = "1"
+definition = "sha256:cae1aad44be5940438898d2f9cb26adb027377d449c58a026f6481b09959e7b9"
+attributes = {  }
+
+[[requires]]
+protocol = "kayden.inference"
+version = "2"
+definition = "sha256:946b043a6ecd104ea49db0129118fca00e1747af9668a1f0b9283aed1032794b"
+attributes = {  }
+name = "inference"
+optional = false
+many = false
+minimum = 0
+
+[[requires]]
+protocol = "kayden.tools"
+version = "1"
+definition = "sha256:0545a715de3141a81f6e46b945d440d33d5814209fd435a4fe18a77f636b5948"
+attributes = {  }
+name = "tools"
+optional = false
+many = false
+minimum = 0

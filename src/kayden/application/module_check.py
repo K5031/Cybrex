@@ -6,7 +6,7 @@ from pathlib import Path
 from kayden.application.configuration import construct, load_runtime
 from kayden.config import module_instance_id, normalize_module_entry, tomllib
 from kayden.protocols.tools import ToolProvider
-from kayden_runtime import Composition, Offer, Requirement, normalize_protocol
+from kayden_runtime import Composition, Offer, Requirement, describe_module, normalize_protocol
 
 
 log = logging.getLogger(__name__)
@@ -100,6 +100,15 @@ def check_module(package, options=None):
             "tools": _tool_names(snapshot, {package}),
             "scope": "isolated declarations; external providers and bindings not checked",
         }
+    finally:
+        _stop(module)
+
+
+def generate_manifest(package, options=None):
+    """Authoring operation: construct normally, inspect declarations, and stop."""
+    module = construct(package, options, verify_manifest=False)
+    try:
+        return describe_module(package, module)
     finally:
         _stop(module)
 

@@ -1,0 +1,9 @@
+schema = 1
+package = "kayden.dictation"
+requires = []
+
+[[offers]]
+protocol = "kayden.capture"
+version = "1"
+definition = "sha256:408f039fc6b9030b71a0e17d8374bd512a106e1f43a3dcb65f44ba1af96b130f"
+attributes = {  }

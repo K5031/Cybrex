@@ -1,0 +1,18 @@
+schema = 1
+package = "kayden.cloud_context"
+
+[[offers]]
+protocol = "kayden.context"
+version = "2"
+definition = "sha256:85564ec4b5fc82a8b8fcacd42c2596c46dca2c5b3a202163e330cfa55691fd13"
+attributes = {  }
+
+[[requires]]
+protocol = "kayden.inference"
+version = "2"
+definition = "sha256:946b043a6ecd104ea49db0129118fca00e1747af9668a1f0b9283aed1032794b"
+attributes = { "usage" = "reported" }
+name = "inference"
+optional = false
+many = false
+minimum = 0

@@ -1,0 +1,9 @@
+schema = 1
+package = "starter.toggle_control"
+requires = []
+
+[[offers]]
+protocol = "kayden.controls"
+version = "1"
+definition = "sha256:ce3977da6dee603c7908670bd94d6a3172096d9f9f1474327792d476db0030bb"
+attributes = {  }

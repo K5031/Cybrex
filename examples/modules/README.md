@@ -31,3 +31,13 @@ available controls.
 
 Each `src/kayden_starter/*.py` file is independent. Copy one as a starting
 point and give its package, protocol, and contribution IDs your own names.
+The adjacent `*.module.toml` files advertise protocol compatibility without
+executing the modules. After changing declarations, regenerate the matching
+manifest, for example:
+
+```bash
+kayden module manifest starter.greeting --output examples/modules/src/kayden_starter/request_provider.module.toml
+```
+
+This command constructs and stops the module; normal discovery only reads its
+manifest. Include the manifest in your package data when copying an example.

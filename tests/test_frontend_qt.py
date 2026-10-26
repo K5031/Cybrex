@@ -28,22 +28,50 @@ class QtFrontendTests(unittest.TestCase):
             self.skipTest("PySide6 is not installed")
         code = '''
 from pathlib import Path
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QObject, QMetaObject, QUrl, Q_ARG
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from kayden.modules.qt import Module
 from kayden.modules.qt import backend
 from kayden.modules.qt.backend import FrontendBridge
+from kayden.application.configuration import CompositionManager
+from kayden.application.host import Runtime
+from kayden.modules.cloud_context import Module as Context
 
 QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 engine = QQmlApplicationEngine()
-bridge = FrontendBridge(Module(), engine)
+frontend = Module()
+manager = CompositionManager({"ui": {"package": "kayden.qt"},
+                              "budget": {"package": "kayden.cloud_context"}})
+host = Runtime({"ui": frontend, "budget": Context()}, manager=manager)
+frontend.configure_modules(manager.catalog(host), lambda _: None)
+bridge = FrontendBridge(frontend, engine)
 engine.rootContext().setContextProperty("backend", bridge)
 view = Path(backend.__file__).with_name("view.qml")
 engine.load(QUrl.fromLocalFile(str(view)))
 assert engine.rootObjects(), "Qt could not load the bundled QML view"
+root = engine.rootObjects()[0]
+dialog = root.findChild(QObject, "moduleDialog")
+assert QMetaObject.invokeMethod(dialog, "open")
+app.processEvents()
+
+def package_pickers(item):
+    found = [item] if item.objectName() == "modulePackagePicker" else []
+    for child in item.childItems():
+        found.extend(package_pickers(child))
+    return found
+
+pickers = package_pickers(dialog.property("contentItem"))
+assert [(picker.property("currentValue"), picker.property("count"))
+        for picker in pickers] == [("kayden.qt", 2), ("kayden.cloud_context", 3)]
+pickers[1].setProperty("currentIndex", 2)
+assert QMetaObject.invokeMethod(pickers[1], "activated", Q_ARG(int, 2))
+assert root.property("moduleDraft").toVariant()["budget"] == ["kayden.local_context"]
+pickers[0].setProperty("currentIndex", 0)
+assert QMetaObject.invokeMethod(pickers[0], "activated", Q_ARG(int, 0))
+assert root.property("moduleDraft").toVariant()["ui"] == []
 '''
         env = os.environ.copy()
         env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
@@ -403,7 +431,7 @@ assert not any(name.startswith("PySide6") for name in sys.modules)
         )
 
         self.assertTrue((module / "view.qml").is_file())
-        self.assertIn('name = "qt"', (module / "module.toml").read_text())
+        self.assertIn('package = "kayden.qt"', (module / "module.toml").read_text())
         qml = (module / "view.qml").read_text()
         self.assertIn("backend.selectModel", qml)
         self.assertIn("backend.applyModules", qml)

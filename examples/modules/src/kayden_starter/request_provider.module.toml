@@ -1,0 +1,9 @@
+schema = 1
+package = "starter.greeting"
+requires = []
+
+[[offers]]
+protocol = "starter.greeting"
+version = "1"
+definition = "sha256:5903a1999120726ecc3560e2646ae7ab278359c4666e74d749e9602fb64adab3"
+attributes = {  }

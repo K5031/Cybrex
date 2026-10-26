@@ -1,0 +1,9 @@
+schema = 1
+package = "kayden.chatgpt"
+requires = []
+
+[[offers]]
+protocol = "kayden.inference"
+version = "2"
+definition = "sha256:946b043a6ecd104ea49db0129118fca00e1747af9668a1f0b9283aed1032794b"
+attributes = { "usage" = "reported" }

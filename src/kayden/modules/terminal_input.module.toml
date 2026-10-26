@@ -1,0 +1,13 @@
+schema = 1
+package = "kayden.terminal_input"
+offers = []
+
+[[requires]]
+protocol = "kayden.conversation"
+version = "1"
+definition = "sha256:3eb8298d7325579500cf397350f69225d2edf98b67d91bd45bcfd82dfe92c84f"
+attributes = {  }
+name = "conversation"
+optional = true
+many = false
+minimum = 0

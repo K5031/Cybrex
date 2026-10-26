@@ -1,0 +1,18 @@
+schema = 1
+package = "kayden.tools_service"
+
+[[offers]]
+protocol = "kayden.tools"
+version = "1"
+definition = "sha256:0545a715de3141a81f6e46b945d440d33d5814209fd435a4fe18a77f636b5948"
+attributes = {  }
+
+[[requires]]
+protocol = "kayden.tool_provider"
+version = "1"
+definition = "sha256:07d0154a81a120b95943f6693a6b8d882f07a01c108c1210af991bfcba2d405f"
+attributes = {  }
+name = "providers"
+optional = false
+many = true
+minimum = 0

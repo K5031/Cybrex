@@ -1,0 +1,15 @@
+schema = 1
+package = "kayden.continuity"
+requires = []
+
+[[offers]]
+protocol = "kayden.memory"
+version = "2"
+definition = "sha256:f5f21955e765817d3d9d5b36ce39c2c49b2eea2edeb3d0f1ccd85e0ffadece44"
+attributes = {  }
+
+[[offers]]
+protocol = "kayden.tool_provider"
+version = "1"
+definition = "sha256:07d0154a81a120b95943f6693a6b8d882f07a01c108c1210af991bfcba2d405f"
+attributes = {  }

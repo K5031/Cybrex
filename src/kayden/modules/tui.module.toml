@@ -1,0 +1,23 @@
+schema = 1
+package = "kayden.tui"
+offers = []
+
+[[requires]]
+protocol = "kayden.controls"
+version = "1"
+definition = "sha256:ce3977da6dee603c7908670bd94d6a3172096d9f9f1474327792d476db0030bb"
+attributes = {  }
+name = "controls"
+optional = false
+many = true
+minimum = 0
+
+[[requires]]
+protocol = "kayden.conversation"
+version = "1"
+definition = "sha256:3eb8298d7325579500cf397350f69225d2edf98b67d91bd45bcfd82dfe92c84f"
+attributes = {  }
+name = "conversation"
+optional = false
+many = false
+minimum = 0

@@ -3,9 +3,12 @@
 from copy import deepcopy
 from importlib.metadata import entry_points
 import logging
+from types import SimpleNamespace
 
 from kayden.config import CONFIG_PATH, load_config, module_instance_id, normalize_module_entry
-from kayden_runtime import validate_permission_rules
+from kayden.application.manifests import read_manifest
+from kayden_runtime import (describe_module, replacement_compatibility,
+                            validate_module_manifest, validate_permission_rules)
 
 
 log = logging.getLogger(__name__)
@@ -29,21 +32,31 @@ def packages():
     return discovered
 
 
-def construct(package, options=None):
+def construct(package, options=None, *, verify_manifest=True):
     if not isinstance(package, str) or not package:
         raise ValueError("module package must be non-empty text")
     catalog = packages()
     if package not in catalog:
         raise ValueError(f"unknown installed module package: {package}")
     entry = catalog[package]
+    # Reject invalid metadata before executing a factory. The authoring command
+    # explicitly bypasses this check so it can regenerate an outdated manifest.
+    manifest = read_manifest(entry) if verify_manifest else None
     try:
         factory = entry.load()
-        return factory(**(options or {}))
+        module = factory(**(options or {}))
     except ModuleNotFoundError as error:
         raise ModuleNotFoundError(
             f"cannot load {package}: missing dependency {error.name!r}. "
             "Install the matching optional dependency group."
         ) from error
+    try:
+        if manifest is not None:
+            validate_module_manifest(manifest, module)
+    except Exception:
+        _stop_constructed_module(module)
+        raise
+    return module
 
 
 def load_runtime(values=None):
@@ -107,13 +120,39 @@ class CompositionManager:
         self.path = path
 
     def catalog(self, runtime):
-        installed = sorted(packages())
-        return [{"id": key, "name": key, "multiple": False, "optional": True,
-                 "options": [{"id": name, "name": name.removeprefix("kayden."),
-                              "validated": name == record["package"] and key in runtime.modules}
-                             for name in installed],
-                 "selected": [record["package"]] if key in runtime.modules else []}
-                for key, record in self.records.items()]
+        manifests = {}
+        for name, entry in packages().items():
+            try:
+                manifest = read_manifest(entry)
+                if manifest is not None:
+                    manifests[name] = manifest
+            except (OSError, ValueError) as error:
+                log.warning("Cannot inspect module %s: %s", name, error)
+        catalog = []
+        for key, record in self.records.items():
+            package = record["package"]
+            reference = manifests.get(package)
+            if key in runtime.modules:
+                registration = runtime.communication.snapshot.modules.get(key)
+                module = (SimpleNamespace(offers=lambda: registration.offers,
+                                          requirements=registration.requirements)
+                          if registration else runtime.modules[key])
+                try:
+                    reference = describe_module(package, module)
+                except (TypeError, ValueError) as error:
+                    log.warning("Cannot describe active module %s: %s", key, error)
+                    reference = None
+            candidates = {package}
+            if reference is not None:
+                candidates.update(name for name, manifest in manifests.items()
+                                  if replacement_compatibility(reference, manifest) == "compatible")
+            catalog.append({
+                "id": key, "name": key, "multiple": False, "optional": True,
+                "options": [{"id": name, "name": name.removeprefix("kayden.")}
+                            for name in sorted(candidates)],
+                "selected": [package] if key in runtime.modules else [],
+            })
+        return catalog
 
     def apply(self, runtime, selections):
         if not isinstance(selections, dict):

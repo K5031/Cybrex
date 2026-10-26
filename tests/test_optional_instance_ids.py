@@ -114,8 +114,10 @@ def test_ui_switch_does_not_reuse_options_from_another_package():
     with patch("kayden.application.configuration.packages", return_value=factories()):
         with Runtime.from_config(values) as host:
             choices = host.manager.catalog(host)[0]["options"]
-            assert next(option for option in choices if option["id"] == "example.weather")["validated"]
-            assert not next(option for option in choices if option["id"] == "example.client")["validated"]
+            # These test packages have no discovery manifests: keep only the
+            # configured choice, while explicit Apply still validates a swap.
+            assert {option["id"] for option in choices} == {"example.weather"}
+            assert host.manager.catalog(host)[0]["selected"] == ["example.weather"]
             with pytest.raises(ValueError, match="package-specific options"):
                 host.manager.apply(host, {"forecast": ["example.other-weather"]})
             assert host.modules["forecast"].value == "rain"
