@@ -712,11 +712,12 @@ workflow lives under `packages/kayden/src/kayden/modules/conversation/`, and the
 service is `packages/kayden/src/kayden/modules/tools_service/main.py`. The local llama.cpp core can use
 the native strategy for text; native tool calling is not supported by that core.
 
-## Tests
+## Checks
 
 ```bash
 python -m pip install -e ./packages/runtime
 python -m pip install -e "./packages/kayden[dev]"
+ruff check packages/runtime/src packages/kayden/src
 pytest
 ```
 

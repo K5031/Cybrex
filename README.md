@@ -39,9 +39,10 @@ from `develop` and target pull requests there; `main` holds validated,
 release-ready checkpoints.
 
 Follow the [source setup](docs/guide.md#installation), consult the relevant
-[design documents](docs/designs/README.md), and run the tests:
+[design documents](docs/designs/README.md), and run the checks:
 
 ```bash
+ruff check packages/runtime/src packages/kayden/src
 pytest
 ```
 

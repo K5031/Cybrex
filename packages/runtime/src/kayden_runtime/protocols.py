@@ -348,7 +348,7 @@ class _Compiler:
         if origin in (list, dict, tuple):
             if not args:
                 # tuple[()] is an explicitly empty tuple, unlike bare tuple.
-                if origin is tuple and value != tuple and value != t.Tuple:
+                if origin is tuple and value is not tuple and value is not t.Tuple:
                     return ("tuple", ())
                 raise DeclarationError(f"{path}: unparameterized container")
             if origin is dict:

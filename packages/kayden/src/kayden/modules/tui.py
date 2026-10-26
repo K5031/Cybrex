@@ -34,9 +34,6 @@ class Module(FrontendInterface):
 
     frontend_api_version = 1
 
-    def stop(self):
-        self._closed = True
-
     def __init__(self):
         self._assistant_name = "Kayden"
         self._events = queue.SimpleQueue()

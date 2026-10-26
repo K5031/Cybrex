@@ -2,7 +2,6 @@
 
 import re
 
-from kayden.modules.conversation.controls import ToolContribution
 from kayden.modules.conversation.components import (
     CompactionPlan,
     ConsolidationResult,
