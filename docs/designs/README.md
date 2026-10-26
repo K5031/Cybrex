@@ -14,6 +14,7 @@ section is explicitly marked **Proposed**.
 - [Continuity memory](continuity-memory.md)
 - [Permission broker](permission-broker.md)
 - [Runtime package and Python protocol boundary](runtime-package-boundary.md)
+- [One Kayden distribution](unified-kayden-distribution.md)
 - [Sherpa-ONNX speech output](sherpa-tts-prototype.md)
 
 The Python protocol boundary and bundled application migration are implemented.

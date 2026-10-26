@@ -104,7 +104,6 @@ def _core(session, auth=None):
         {"slug": "test-model", "display_name": "Test Model"},
     ]
     core._interrupted = False
-    core.last_usage = None
     return core
 
 

@@ -9,7 +9,14 @@ import pytest
 from kayden_runtime import BoundaryError, KaydenModule, Requirement, normalize_protocol
 from kayden_runtime.protocols import Limits, validate
 from kayden.protocols.inference import Inference
-from kayden.application.frontend import AssistantText, InvokeControl, StatusChanged, SubmitMessage, TurnFinished
+from kayden.protocols.context import Context as ContextProtocol
+from kayden.protocols.presentation import (
+    AssistantText,
+    StatusChanged,
+    SubmitMessage,
+    TurnFinished,
+)
+from kayden.support.widget_commands import InvokeControl
 from kayden.support.control_registration import ControlContribution
 from kayden.modules.conversation import Module as Conversation
 from kayden.modules.cloud_context import Module as Context
@@ -19,6 +26,20 @@ from kayden.modules.tools_service import Module as Tools
 from kayden.application.host import Runtime
 from helpers import ControlModule, ControlConsumer, control_connection
 from protocol_fixtures.assistant_provider import EngineAgreement, Provider
+
+
+def _import_names(source, package):
+    """Resolve source imports, including names imported from a parent package."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = (resolve_name("." * node.level + (node.module or ""), package)
+                    if node.level else node.module or "")
+            yield base
+            for alias in node.names:
+                if alias.name != "*":
+                    yield f"{base}.{alias.name}"
 
 
 def test_independent_provider_replaces_bundled_provider_with_unchanged_workflow(tmp_path):
@@ -56,6 +77,14 @@ def test_independent_provider_replaces_bundled_provider_with_unchanged_workflow(
                    for registered in host.communication.snapshot.modules.values()
                    for exported in registered.offers)
     assert [event.text for event in window.events if isinstance(event, AssistantText)] == ["original answer", "independent answer"]
+
+
+def test_provider_configuration_protocols_require_the_fields_consumers_use():
+    for declaration in (Inference, ContextProtocol):
+        operation = next(item for item in normalize_protocol(declaration).operations
+                         if item.name == "configuration")
+        with pytest.raises(BoundaryError, match="missing"):
+            validate(operation.output, {})
 
 
 def test_callbacks_and_private_classes_cannot_cross_bundled_protocol_boundary():
@@ -108,58 +137,59 @@ def test_control_click_cannot_target_a_replacement_using_stale_display_address()
 def test_no_platform_application_catalogue_or_legacy_routing_paths_remain():
     root = Path(__file__).resolve().parents[1]
     for name in ("capabilities", "communication", "events", "interfaces", "contributions", "frontend_api", "module", "permissions"):
-        assert not (root / "packages/kayden/src/kayden" / f"{name}.py").exists()
-    assert not (root / "packages/kayden/src/kayden/runtime/composition.py").exists()
-    for path in (root / "packages/runtime/src/kayden_runtime").glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.ImportFrom):
-                assert not (node.module or "").startswith("kayden.")
+        assert not (root / "src/kayden" / f"{name}.py").exists()
+    assert not (root / "src/kayden/runtime/composition.py").exists()
+    runtime = root / "src/kayden_runtime"
+    for path in runtime.rglob("*.py"):
+        package = ".".join(path.relative_to(root / "src").parts[:-1])
+        for name in _import_names(path.read_text(), package):
+            assert name != "kayden" and not name.startswith("kayden."), path
     from kayden_runtime.composition import Port
     assert all(not hasattr(Port, name) for name in ("read", "request", "emit", "contributions"))
 
 
 def test_bundled_modules_do_not_import_sibling_implementations():
-    root = Path(__file__).resolve().parents[1] / "packages/kayden/src/kayden"
+    root = Path(__file__).resolve().parents[1] / "src/kayden"
     modules = root / "modules"
     for path in modules.rglob("*.py"):
         relative = path.relative_to(modules)
         owner = relative.parts[0].removesuffix(".py")
         package = ".".join(("kayden", "modules", *relative.parts[:-1]))
-        for node in ast.walk(ast.parse(path.read_text())):
-            names = []
-            if isinstance(node, ast.ImportFrom):
-                name = (
-                    resolve_name("." * node.level + (node.module or ""), package)
-                    if node.level else node.module or ""
-                )
-                names.extend(
-                    f"{name}.{alias.name}" if node.module is None else name
-                    for alias in node.names
-                )
-            elif isinstance(node, ast.Import):
-                names.extend(alias.name for alias in node.names)
-            for name in names:
-                if name.startswith("kayden.modules."):
-                    assert name.split(".")[2] == owner, f"{path}: imports sibling {name}"
+        for name in _import_names(path.read_text(), package):
+            assert name != "kayden.config", f"{path}: module depends on application configuration"
+            if name.startswith("kayden.modules."):
+                assert name.split(".")[2] == owner, f"{path}: imports sibling {name}"
 
-    for path in (root / "protocols").glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
-            names = []
-            if isinstance(node, ast.ImportFrom) and node.module:
-                names.append(node.module)
-            elif isinstance(node, ast.Import):
-                names.extend(alias.name for alias in node.names)
-            assert not any(name.startswith("kayden.modules") for name in names), path
+    for folder in (root / "protocols", root / "support"):
+        for path in folder.rglob("*.py"):
+            package = ".".join(path.relative_to(root.parent).parts[:-1])
+            assert not any(name.startswith("kayden.modules.")
+                           for name in _import_names(path.read_text(), package)), path
 
 
 def test_bundled_modules_use_the_public_runtime_import_surface():
-    modules = Path(__file__).resolve().parents[1] / "packages/kayden/src/kayden/modules"
-    for path in modules.rglob("*.py"):
+    source = Path(__file__).resolve().parents[1] / "src"
+    application = source / "kayden"
+    internal_names = {path.stem for path in (source / "kayden_runtime").glob("*.py")
+                      if path.stem != "__init__"}
+    for path in application.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ImportFrom):
                 assert not (node.module or "").startswith("kayden_runtime."), path
+                if node.module == "kayden_runtime":
+                    assert not any(alias.name in internal_names for alias in node.names), path
             elif isinstance(node, ast.Import):
                 assert all(not name.name.startswith("kayden_runtime.") for name in node.names), path
+
+
+@pytest.mark.parametrize("source", [
+    "import kayden.modules.clock",
+    "from kayden import modules",
+    "from kayden.modules import clock",
+])
+def test_boundary_import_scan_catches_application_import_forms(source):
+    assert any(name.startswith("kayden.modules")
+               for name in _import_names(source, "kayden_runtime.nested"))
 
 
 def test_bundled_protocol_specs_import_without_executable_modules():

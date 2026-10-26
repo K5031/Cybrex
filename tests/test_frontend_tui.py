@@ -1,10 +1,7 @@
 import unittest
 
-from kayden.application.frontend import (
-    ControlsConfigured,
-    InvokeControl,
-    PermissionRequested,
-)
+from kayden.protocols.presentation import ControlsConfigured, PermissionRequested
+from kayden.support.widget_commands import InvokeControl
 from kayden.support.widget_session import WidgetSession
 from kayden.modules.tui import Module as TuiFrontend
 

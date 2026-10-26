@@ -1,7 +1,7 @@
 # Module communication architecture
 
 **Status: Implemented.** The sole resolver, router and lifecycle implementation
-is in `packages/runtime/src/kayden_runtime/`. All bundled modules use structural
+is in `src/kayden_runtime/`. All bundled modules use structural
 Python data protocols; there is no temporary nominal communication path or
 application-package runtime re-export. See
 [Python protocol boundary](runtime-package-boundary.md) for the complete profile.

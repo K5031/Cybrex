@@ -57,7 +57,6 @@ def _core(session):
     core.api_key = "test-key"
     core._session = session
     core._interrupted = False
-    core.last_usage = None
     return core
 
 

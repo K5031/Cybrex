@@ -126,7 +126,7 @@ def test_two_changed_inline_entries_preserve_implicit_ids_and_bindings_on_restar
     from test_composition import Provider
     path = tmp_path / "config.toml"
     path.write_text('''modules = [
-    { package = "example.weather", options = { value = "sun" } },
+    { package = "example.weather" },
     { id = "other", package = "example.weather", options = { value = "rain" } },
     "example.client",
 ]
@@ -141,7 +141,7 @@ forecast = "example.weather"
             host.manager.apply(host, {"example.weather": ["example.other-weather"], "other": []})
         with Runtime.from_config(tomllib.loads(path.read_text())) as restarted:
             assert set(restarted.modules) == {"example.weather", "example.client"}
-            assert restarted.modules["example.weather"].value == "sun"
+            assert restarted.modules["example.weather"].value == "sunny"
             assert restarted.manager.records["other"]["options"] == {"value": "rain"}
 
 

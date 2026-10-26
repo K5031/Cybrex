@@ -3,11 +3,23 @@ name: Desktop
 on:
   push:
     paths:
-      - "packages/kayden/src/kayden/modules/tauri/**"
+      - "src/kayden/modules/tauri/**"
+      - "src/kayden/protocols/presentation.py"
+      - "src/kayden/protocols/events.py"
+      - "src/kayden/support/control_registration.py"
+      - "src/kayden/support/widget_commands.py"
+      - "src/kayden/support/widget_session.py"
+      - "tests/fixtures/tauri_bridge_events.json"
       - ".github/workflows/desktop.yml"
   pull_request:
     paths:
-      - "packages/kayden/src/kayden/modules/tauri/**"
+      - "src/kayden/modules/tauri/**"
+      - "src/kayden/protocols/presentation.py"
+      - "src/kayden/protocols/events.py"
+      - "src/kayden/support/control_registration.py"
+      - "src/kayden/support/widget_commands.py"
+      - "src/kayden/support/widget_session.py"
+      - "tests/fixtures/tauri_bridge_events.json"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -19,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: packages/kayden/src/kayden/modules/tauri/desktop
+        working-directory: src/kayden/modules/tauri/desktop
 
     steps:
       - uses: actions/checkout@v4
@@ -36,5 +48,6 @@ jobs:
             librsvg2-dev \
             libxdo-dev
       - run: npm ci
+      - run: npm test
       - run: npm run build
       - run: cargo check --manifest-path src-tauri/Cargo.toml

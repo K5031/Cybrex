@@ -3,16 +3,34 @@ import unittest
 from helpers import ControlModule, ControlConsumer, control_connection
 
 from kayden.support.control_registration import ControlContribution
-from kayden.application.frontend import (
-    ControlsConfigured, InvokeControl, PermissionRequested, ResolvePermission,
-    StatusChanged, SubmitMessage,
+from kayden.protocols.presentation import (
+    ControlsConfigured,
+    PermissionRequested,
+    ResolvePermission,
+    StatusChanged,
+    SubmitMessage,
 )
+from kayden.support.widget_commands import InvokeControl
 from kayden.support.widget_session import WidgetSession
+from kayden.support.conversation_attachments import presentation_subscription
 from kayden_runtime.permissions import InvocationContext, OperationDefinition, OperationPreview
 from kayden.application.host import Runtime
 
 
 class WidgetSessionTests(unittest.TestCase):
+    def test_unknown_presentation_update_does_not_disable_later_updates(self):
+        events = []
+        session = WidgetSession(lambda command: None)
+        session.subscribe(events.append)
+        receive = presentation_subscription(lambda: session).handler
+        with self.assertLogs("kayden.support.conversation_attachments", level="WARNING") as logs:
+            receive({"payload": {"type": "NewProviderEvent", "data": {"detail": "ok"}}})
+            receive({"payload": {"type": "StatusChanged", "data": {}}})
+            receive({"payload": {"type": "StatusChanged", "data": {"text": 7}}})
+        receive({"payload": {"type": "StatusChanged", "data": {"text": "Ready"}}})
+        self.assertEqual(events, [StatusChanged("Ready")])
+        self.assertIn("NewProviderEvent", logs.output[0])
+
     def test_replays_configuration_events_published_before_subscription(self):
         commands, events = [], []
         api = WidgetSession(commands.append)

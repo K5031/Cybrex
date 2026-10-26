@@ -6,7 +6,6 @@ import pytest
 
 from kayden.config import module_instance_id, save_composition_selections, tomllib
 from kayden.support.control_registration import ControlContribution
-from kayden_runtime import KaydenModule
 from kayden.application.host import Runtime
 from test_composition import Consumer, Provider
 
@@ -107,6 +106,22 @@ def test_package_switch_pins_identity_and_preserves_bindings_after_restart(tmp_p
             assert restarted.communication.port("example.client").call("forecast", "forecast", city="London") == "London: snow"
 
 
+def test_ui_switch_does_not_reuse_options_from_another_package():
+    values = {"modules": [
+        {"id": "forecast", "package": "example.weather", "options": {"value": "rain"}},
+        {"package": "example.client"},
+    ]}
+    with patch("kayden.application.configuration.packages", return_value=factories()):
+        with Runtime.from_config(values) as host:
+            choices = host.manager.catalog(host)[0]["options"]
+            assert next(option for option in choices if option["id"] == "example.weather")["validated"]
+            assert not next(option for option in choices if option["id"] == "example.client")["validated"]
+            with pytest.raises(ValueError, match="package-specific options"):
+                host.manager.apply(host, {"forecast": ["example.other-weather"]})
+            assert host.modules["forecast"].value == "rain"
+            assert host.manager.records["forecast"]["package"] == "example.weather"
+
+
 def test_package_switch_cannot_collide_with_another_implicit_instance(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text('[[modules]]\npackage = "example.weather"\n'
@@ -149,7 +164,7 @@ def test_duplicate_implicit_ids_are_not_silently_overwritten_when_saving(tmp_pat
 def test_bundled_short_form_composition_runs_without_ids_or_bindings(tmp_path):
     from kayden.config import DEFAULT_CONFIG
     from kayden.protocols.events import CoreTextDelta
-    from kayden.application.frontend import AssistantText
+    from kayden.protocols.presentation import AssistantText
     from kayden.application.configuration import construct
     from test_workflow_composition import Core, UI
 

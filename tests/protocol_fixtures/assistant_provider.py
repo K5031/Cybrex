@@ -20,10 +20,17 @@ class Accounting(TypedDict):
     kind: Literal["usage"]
 
 
-@protocol(name="kayden.inference", version="1", description="Independently documented")
+class EngineConfiguration(TypedDict):
+    supports_tools: bool
+    reports_usage: bool
+    model_path: str | None
+    model: str | None
+
+
+@protocol(name="kayden.inference", version="2", description="Independently documented")
 class EngineAgreement(Protocol):
     @request
-    def configuration(self) -> dict[str, Data]: ...
+    def configuration(self) -> EngineConfiguration: ...
     @request(errors=str)
     def select_model(self, *, model: str) -> None: ...
     @request

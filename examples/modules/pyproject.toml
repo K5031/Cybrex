@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kayden-starter-modules"
+version = "0.1.0"
+description = "Small installable examples for Kayden module authors"
+requires-python = ">=3.10"
+dependencies = ["kayden>=0.1.0"]
+
+[project.entry-points."kayden.modules"]
+"starter.greeting" = "kayden_starter.request_provider:Module"
+"starter.hello_tool" = "kayden_starter.hello_tool:Module"
+"starter.toggle_control" = "kayden_starter.toggle_control:Module"
+
+[tool.setuptools.packages.find]
+where = ["src"]

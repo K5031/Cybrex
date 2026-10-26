@@ -1,6 +1,6 @@
 # Kayden · [![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE) [![PyPI](https://img.shields.io/pypi/v/kayden.svg)](https://pypi.org/project/kayden/) [![Tests](https://github.com/K5031/Kayden/actions/workflows/tests.yml/badge.svg?branch=develop)](https://github.com/K5031/Kayden/actions/workflows/tests.yml)
 
-Kayden is a modular AI assistant built on an independent Python runtime.
+Kayden is a modular AI assistant built on a neutral Python runtime.
 
 - **Composable:** Choose your models, memory, tools, and interface. Replace
   compatible modules while Kayden is running.
@@ -29,7 +29,7 @@ other model providers, and optional desktop and voice dependencies.
 - [Continuous memory](docs/guide.md#continuous-memory)
 - [Runtime module swapping](docs/guide.md#runtime-module-swapping)
 - [Writing a module](docs/module-authoring.md)
-- [Runtime package](packages/runtime/README.md)
+- [Runtime API](docs/module-authoring.md)
 - [Architecture and design](docs/designs/README.md)
 
 ## Contributing
@@ -42,7 +42,7 @@ Follow the [source setup](docs/guide.md#installation), consult the relevant
 [design documents](docs/designs/README.md), and run the checks:
 
 ```bash
-ruff check packages/runtime/src packages/kayden/src
+ruff check src
 pytest
 ```
 

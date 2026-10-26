@@ -12,16 +12,24 @@ and use their owner-scoped ports to call, discover, and invoke. The runtime does
 not recognize a frontend module category or create frontend connections.
 
 The bundled frontends share internal conversion code in
-`support/conversation_attachments.py`. It translates presentation commands to
-validated port calls and data events to
-local widget events. Its `WidgetSession` is a private, in-process event replay
-buffer for a platform widget loop; it is not a module communication channel and
-the host never holds it. A third-party module can implement the same protocols
-without using the helper.
+`support/conversation_attachments.py`. Conversation presentation commands and
+events are defined in `protocols/presentation.py`; widget-only commands are in
+`support/widget_commands.py`. The attachment translates those commands to
+validated port calls and protocol data events to local widget events. Its
+`WidgetSession` is a private, in-process event replay buffer for a platform
+widget loop; it is not a module communication channel and the host never holds
+it. A third-party module can implement the same protocols without using the
+helper or importing the same Python DTO classes.
 
 The Conversation provider owns the presentation snapshot, transcript replay,
 model and capture status, and permission replies. It publishes updates through
-its protocol. A composition subscription reconnects a running UI task after
+its protocol. Submitted turns run and publish updates even without a connected
+UI; a connection is needed for snapshot replay and interactive permission
+prompts. Bundled widgets ignore presentation variants they do not understand
+with a diagnostic, so a future provider update cannot disable their
+subscription or silently disappear. The local decoder derives known variants
+from the published presentation unions. A composition
+subscription reconnects a running UI task after
 the Conversation provider is replaced. Module catalog and selection use generic,
 declaration-gated host services available to any module; the host does not
 inspect widget commands. A later separate configuration provider could replace

@@ -26,16 +26,12 @@ git clone https://github.com/K5031/Kayden.git
 cd Kayden
 python3.15 -m venv venv
 source venv/bin/activate
-python -m pip install -e ./packages/runtime
-python -m pip install -e "./packages/kayden[dev]"
+python -m pip install -e ".[dev]"
 ```
 
-The runtime and application are separate projects under `packages/`; install
-the runtime first as shown above. Publishing a new application release also requires its
-matching runtime release to be available. No protocol API packages are needed.
-Runtime releases use `runtime-v<version>` and application releases use
-`v<version>`; each has a separate PyPI workflow. See
-[runtime release setup](../packages/runtime/README.md#releasing).
+One `kayden` distribution contains the application and the neutral
+`kayden_runtime` import API. Application releases use `v<version>` tags.
+There is no separate runtime install or release.
 
 Development uses `develop` as the integration branch; `main` holds validated,
 release-ready checkpoints. Start feature and refactor branches from `develop`
@@ -44,11 +40,14 @@ Merge tested release work into `main` when ready to release, then create the
 appropriate release tag. Existing release tags and history remain unchanged.
 
 Python 3.15 is the development and release default (`.python-version`). The base
-application and standalone runtime retain Python 3.10–3.15 compatibility in CI.
+application and neutral runtime code retain Python 3.10–3.15 compatibility in CI.
 Pushes and pull requests test Python 3.10 and 3.15; weekly and manually triggered
-runs check every supported minor version. A separate latest-Python job installs
-the real speech dependencies. Tauri builds run when its module or desktop
-workflow changes, and can also be triggered manually.
+runs check every supported minor version. Separate jobs check Sherpa speech
+output and load the real Qt view on the latest Python. Weekly/manual jobs check
+the voice input and dictation dependencies on Python 3.12 without downloading
+model weights or opening an audio device. Tauri builds and bridge contract tests
+run when its module, presentation protocol, or desktop workflow changes, and
+can also be triggered manually.
 Optional Qt, voice, and local-model backends have their own dependency support;
 the base test matrix does not certify those extras on every Python version.
 When upgrading an existing checkout, create a fresh environment with the new
@@ -56,13 +55,13 @@ interpreter (for example, `python3.15 -m venv .venv`) and reinstall your selecte
 extras there. Keep the old environment until the replacement works; an existing
 virtual environment does not change interpreters when the project default changes.
 
-If this checkout was installed before the distribution was renamed from `k`,
-remove that stale editable installation once before reinstalling:
+If this checkout was installed with the former `k` or `kayden-runtime`
+distribution, remove those editable installs before reinstalling. Two
+distributions must not own the same `kayden_runtime` import path:
 
 ```bash
-python -m pip uninstall k
-python -m pip install -e ./packages/runtime
-python -m pip install -e "./packages/kayden[dev]"
+python -m pip uninstall k kayden-runtime
+python -m pip install -e ".[dev]"
 ```
 
 The base installation supports the TUI, DeepSeek, OpenAI API, and ChatGPT plan
@@ -79,7 +78,7 @@ python -m pip install "kayden[all]"              # everything
 ```
 
 When working from a checkout, append the same extra to the editable install—for
-example, `python -m pip install -e "./packages/kayden[local,dev]"`.
+example, `python -m pip install -e ".[local,dev]"`.
 
 If you'll use a local core or memory module, drop the GGUF models you want into
 `models/` when running from a checkout. A regular installation uses
@@ -104,7 +103,7 @@ the official Continue with ChatGPT flow and uses an eligible Plus or Pro plan.
 ## Configuration
 
 The default configuration uses DeepSeek, the full-screen TUI, continuous local
-history, and the starter tool set. The [bundled configuration](../packages/kayden/src/kayden/resources/config.example.toml)
+history, and the starter tool set. The [bundled configuration](../src/kayden/resources/config.example.toml)
 contains the complete composition. List package names directly, or mix in inline
 tables for options, explicit IDs, or disabled instances. For example, two entries
 from the default:
@@ -263,9 +262,9 @@ To run the desktop client from a checkout, install Node.js, Rust, and
 then prepare the frontend once:
 
 ```bash
-cd packages/kayden/src/kayden/modules/tauri/desktop
+cd src/kayden/modules/tauri/desktop
 npm install
-cd ../../../../../..
+cd ../../../../..
 ```
 
 With the Tauri package selected, `kayden` launches the Tauri development client
@@ -292,7 +291,7 @@ package = "kayden.sherpa_tts"
 
 Sherpa-ONNX uses the Kokoro model without installing the Python Kokoro/Misaki
 stack. Install `voice-output` (or, from this checkout,
-`python -m pip install -e "./packages/kayden[voice-output]"`).
+`python -m pip install -e ".[voice-output]"`).
 
 Selecting this optional module opts into a one-time model download (~400 MB)
 when no local model path is supplied. Setup shows console download progress,
@@ -605,8 +604,8 @@ and version, excluding explanatory prose. The neutral runtime has no assistant
 protocol catalogue. Register external factories in the `kayden.modules`
 Python package entrypoint group. Bundled factories use that same mechanism:
 their registrations are declared in `[project.entry-points."kayden.modules"]`
-in `packages/kayden/pyproject.toml`, without a hardcoded runtime catalogue. Reinstall the package
-after changing entry-point metadata (`python -m pip install -e ./packages/kayden` for development).
+in `pyproject.toml`, without a hardcoded runtime catalogue. Reinstall the package
+after changing entry-point metadata (`python -m pip install -e .` for development).
 
 Frontends are ordinary modules. They declare requirements and subscriptions,
 then run a platform event loop as an owned task. The same pattern works for a
@@ -652,7 +651,7 @@ class Module(KaydenModule):
 
 A module may be one file, or a package whose `main.py` implements `Module` and
 whose `__init__.py` exports it. Supporting filenames are unrestricted. All built-in
-modules live directly under `packages/kayden/src/kayden/modules/`; there are no intermediate
+modules live directly under `src/kayden/modules/`; there are no intermediate
 category folders. Configs use canonical names such as `kayden.chatgpt` and
 `kayden.continuity`; old category-qualified aliases are not supported.
 
@@ -699,45 +698,46 @@ The `kayden/support/` conversions are implementation code used by bundled
 modules, not a separate public API.
 
 The optional in-process `WidgetSession` is a local helper in
-`kayden/support/widget_session.py`; its command/event data types live in
-`kayden/application/frontend.py`. It is created by the frontend task, not the
-host. All module communication uses ordinary ports, requirements, offers,
-contributions, and subscriptions.
+`kayden/support/widget_session.py`. Conversation presentation commands and
+events live in `kayden/protocols/presentation.py`; commands used only inside
+the widget attachment live in `kayden/support/widget_commands.py`. The
+session is created by the frontend task, not the host. All module communication
+uses ordinary ports, requirements, offers, contributions, and subscriptions.
 Modules import no sibling executable module packages.
 
 ## Actions and Tools
 
 An action module is a strategy for using tools. It owns the inner model/tool loop: make one model request, execute requested tools through the tool service, return their results to the model, and continue until the model produces a final response. The built-in `native_action` strategy uses the core's native function-calling protocol.
 
-A tool module directly under `packages/kayden/src/kayden/modules/` can offer
-`ToolProvider` and use `tool_contributions()` with its schemas and execution
-callback. Optional activity descriptions provide human-readable status text.
+A tool module can offer `ToolProvider` and register each schema and execution
+callback with the public `kayden.tools.tool()` builder. Optional
+activity descriptions provide human-readable status text.
 Memory and other modules can contribute tools
 through the same mechanism. The ordinary tool-service module combines schemas,
 rejects ambiguous tool names, and routes invocation through the host permission
-broker. See `packages/kayden/src/kayden/modules/clock.py` for a minimal tool example.
+broker. See the [module authoring guide](module-authoring.md) and the
+[installable starters](../examples/modules/README.md) for examples.
 
 Kayden's default conversation workflow owns the outer conversation flow and processes
 turns on a worker so the frontend's event loop stays responsive. Frontends only
 collect user actions and render events. Cores perform one model request at a time
 and emit normalized events.
 The neutral host, resolver and Python protocol API live under
-`packages/runtime/src/kayden_runtime/`, an independently buildable distribution.
-`packages/kayden/src/kayden/application/host.py` retains the default application's presentation adapter;
+`src/kayden_runtime/`, inside the `kayden` distribution.
+`src/kayden/application/host.py` retains the default application's presentation adapter;
 all bundled inter-module communication now uses validated Python data protocols.
 The old central contracts and generic runtime re-export paths have been removed.
 New modules use `kayden_runtime` and define their own vocabulary.
 The replaceable
-workflow lives under `packages/kayden/src/kayden/modules/conversation/`, and the tool
-service is `packages/kayden/src/kayden/modules/tools_service/main.py`. The local llama.cpp core can use
+workflow lives under `src/kayden/modules/conversation/`, and the tool
+service is `src/kayden/modules/tools_service/main.py`. The local llama.cpp core can use
 the native strategy for text; native tool calling is not supported by that core.
 
 ## Checks
 
 ```bash
-python -m pip install -e ./packages/runtime
-python -m pip install -e "./packages/kayden[dev]"
-ruff check packages/runtime/src packages/kayden/src
+python -m pip install -e ".[dev]"
+ruff check src
 pytest
 ```
 

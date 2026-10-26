@@ -5,7 +5,7 @@ import sys
 
 
 def test_support_imports_do_not_load_voice_backends_or_application_modules():
-    source = Path(__file__).resolve().parents[1] / "packages/kayden/src"
+    source = Path(__file__).resolve().parents[1] / "src"
     code = f"import sys; sys.path.insert(0, {str(source)!r})\n" + '''
 from pathlib import Path
 import kayden.support

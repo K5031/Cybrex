@@ -272,6 +272,7 @@ class ContinuityMemoryTests(MemoryContractTests, unittest.TestCase):
 
         request = self.memory.prepare_compaction(plan, 4000, 2000, 1000)
         joined = "\n".join(message["content"] for message in request)
+        self.assertIn("original text remains archived", joined)
         self.assertIn("Existing long-term memory", joined)
         self.assertIn("The user likes tea.", joined)
         self.assertIn("hard limit is 4000", joined)

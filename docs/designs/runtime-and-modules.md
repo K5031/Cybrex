@@ -14,12 +14,11 @@ an ordinary module, and a custom composition can replace it or run without it.
 
 ## Module contract and layout
 
-The repository contains two independent distributions: runtime sources live in
-`packages/runtime/src/kayden_runtime/`, application sources in
-`packages/kayden/src/kayden/`. Each package has its own
-`pyproject.toml`, package README and licence. Shared integration tests, design
-documentation and `pytest.ini` remain at the repository root; that root is not
-another installable package. Install each local distribution explicitly.
+The repository contains one Python distribution at its root.
+Its `src/` tree contains both the neutral `kayden_runtime/` namespace and the
+application `kayden/` namespace. Shared integration tests, design documentation
+and `pytest.ini` remain at the repository root alongside the single installable
+project. See [One Kayden distribution](unified-kayden-distribution.md).
 Source checkouts still resolve local GGUF models from repository-root `models/`;
 installed wheels retain the existing user-data model directory.
 
@@ -43,7 +42,7 @@ and so on). Configuration uses canonical IDs, not category-qualified aliases.
 
 Bundled and third-party modules register factories through the same
 `kayden.modules` Python package entry-point group. Bundled registrations belong
-to the application's distribution metadata in `packages/kayden/pyproject.toml`, not runtime
+to the application's distribution metadata in `pyproject.toml`, not runtime
 source. Discovery reads installed entry points without importing providers or
 installing anything automatically. Duplicate package IDs reject discovery;
 there is no built-in fallback or priority. Raw source checkouts require an
@@ -61,7 +60,7 @@ audio-backend/device helpers and `logging.py` contains application logging setup
 `speech.py` contains shared text preparation for the optional speech backends.
 This is an optional application-side library, not a module category or runtime
 service. Its package initializer does not load utilities or optional backends;
-audio dependencies remain lazily imported when used. The standalone runtime
+audio dependencies remain lazily imported when used. The neutral runtime
 does not depend on it. Protocols live in `kayden/protocols/`, while module state
 and implementation remain module-owned. The former root audio/logger import
 paths are removed.
@@ -81,6 +80,11 @@ strings and inline tables may be mixed. Existing `[[modules]]` tables remain
 supported by the same loader, not a separate composition implementation. Reading
 does not rewrite either form. UI saves preserve surrounding comments and options;
 only changed compact entries are expanded when an ID or enabled flag is needed.
+The module picker lists installed packages but marks alternatives as unverified;
+composition validates a choice at Apply time without constructing every installed
+provider just to display the picker. A switch never reuses the old package's
+constructor options. If an instance has options, change its package and options
+together in `config.toml` and restart.
 
 The loader normalizes these IDs internally without rewriting the config. When
 the UI saves a package change for an implicitly named instance, it writes the old
@@ -107,9 +111,9 @@ this format and must not be reset during conversion.
 
 ## Ownership and behavior
 
-`packages/runtime/src/kayden_runtime/host.py` owns neutral lifecycle and composition
+`src/kayden_runtime/host.py` owns neutral lifecycle and composition
 changes. Its `composition.py` owns resolution, owner-scoped ports, validated Python
-protocol routing, contributions and subscriptions. `packages/kayden/src/kayden/application/host.py`
+protocol routing, contributions and subscriptions. `src/kayden/application/host.py`
 is a thin bootstrap subclass with no frontend connections. Generic,
 declaration-gated host services provide settings and composition management to
 any module. Permission prompts use an optional generic governance provider.
@@ -125,9 +129,13 @@ This is a naming/discovery cleanup, not another router or module category.
 The conversation workflow under `modules/conversation/` owns queuing,
 turn ordering, interruption, prompt assembly, transcript recording, compaction,
 and presentation events. It uses contract clients, not provider objects.
+Its local client names requests and keyword arguments explicitly; only memory
+records and streams need workflow-local DTO conversion. Bundled inference
+providers reject unknown constructor options. Usage travels as stream events,
+without a second provider-local usage field or a provider-kind category tag.
 
 The native action module owns inference/tool iteration. The ordinary
-`modules/tools_service.py` module aggregates discovered tool contributions.
+`modules/tools_service/main.py` module aggregates discovered tool contributions.
 Continuous input declares a worker task that reads its own device and submits
 through the conversation contract. Qt, TUI, and Tauri declare main-thread tasks,
 requirements, and subscriptions using the same components as other modules.
@@ -185,8 +193,8 @@ The host supports one main-thread event loop and in-process contracts.
 `Runtime` and `Composition` are the only execution and routing implementations.
 The former category registry, request router, tool-runtime wrapper, application
 embedding entrypoint, and legacy frontend callback adapter are removed. Embedded
-callers construct `Runtime` with module instances and communicate through ports
-or frontend API connections, just like the CLI composition.
+callers construct `Runtime` with module instances and communicate through ports,
+just like the CLI composition.
 
 The conversation workflow owns only conversation behavior. It cannot construct
 an alternate router, own other modules, switch providers, or authorize operations;

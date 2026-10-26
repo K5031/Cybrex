@@ -5,7 +5,7 @@ import unittest
 from importlib.metadata import distribution
 from kayden.config import tomllib
 
-MODULES = Path(__file__).resolve().parents[1] / "packages/kayden/src/kayden/modules"
+MODULES = Path(__file__).resolve().parents[1] / "src/kayden/modules"
 DECLARED_MODULES = tomllib.loads((MODULES.parents[2] / "pyproject.toml").read_text())["project"]["entry-points"]["kayden.modules"]
 
 

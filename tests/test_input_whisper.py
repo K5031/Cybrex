@@ -181,7 +181,7 @@ class WhisperInputTests(unittest.TestCase):
         module.output_queue.put("hello")
         module.output_queue.put("world")
         self.assertEqual(module._get_combined_text(), "hello world")
-        self.assertFalse(module.has_input())
+        self.assertTrue(module.output_queue.empty())
 
     def test_stopped_input_unblocks_reader(self):
         module = _input()

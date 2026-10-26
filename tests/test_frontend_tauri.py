@@ -5,11 +5,8 @@ import re
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.application.frontend import (
-    InvokeControl,
-    PermissionRequested,
-    ResolvePermission,
-)
+from kayden.protocols.presentation import PermissionRequested, ResolvePermission
+from kayden.support.widget_commands import InvokeControl
 from kayden.support.widget_session import WidgetSession
 from kayden.modules.tauri import Module as TauriFrontend
 
@@ -18,7 +15,7 @@ class TauriFrontendTests(unittest.TestCase):
     def test_configured_png_icons_use_rgba_encoding(self):
         native = (
             Path(__file__).resolve().parents[1]
-            / "packages/kayden/src/kayden/modules/tauri/desktop/src-tauri"
+            / "src/kayden/modules/tauri/desktop/src-tauri"
         )
         config = json.loads((native / "tauri.conf.json").read_text())
         for icon in config["bundle"]["icon"]:
@@ -35,7 +32,7 @@ class TauriFrontendTests(unittest.TestCase):
     def _style_rule(selector):
         stylesheet = (
             Path(__file__).resolve().parents[1]
-            / "packages/kayden/src/kayden/modules/tauri/desktop/src/styles.css"
+            / "src/kayden/modules/tauri/desktop/src/styles.css"
         ).read_text()
         match = re.search(rf"{re.escape(selector)}\s*\{{([^}}]+)\}}", stylesheet)
         if match is None:
@@ -95,9 +92,37 @@ class TauriFrontendTests(unittest.TestCase):
 
         self.assertEqual(frontend._capture_label, "Mic")
         self.assertEqual(list(frontend._event_log), [
-            {"id": 1, "type": "capture_state", "state": "recording"},
-            {"id": 2, "type": "draft", "text": "hello world"},
+            {"id": 1, "type": "capture_config", "available": True, "label": "Mic"},
+            {"id": 2, "type": "capture_state", "state": "recording"},
+            {"id": 3, "type": "draft", "text": "hello world"},
         ])
+
+    def test_emitted_events_match_the_desktop_client_contract_fixture(self):
+        frontend = TauriFrontend()
+        frontend.user("hello")
+        frontend.assistant("hi")
+        frontend.status("Ready")
+        frontend.finish()
+        frontend.capture_state("recording")
+        frontend.draft("partial")
+        frontend.configure_models([
+            {"id": "fast", "name": "Fast"}, {"id": "deep", "name": "Deep"},
+        ], "fast", lambda _model: None)
+        frontend._command("/commands/model", {"model": "deep"})
+        frontend._desktop.configure_controls([{
+            "id": "input.mute", "label": "Mute", "kind": "toggle",
+            "value": False, "enabled": True, "icon": "mic",
+            "placement": "composer", "options": [],
+        }])
+        frontend.configure_capture(lambda: None, lambda: None, lambda: None, label="Mic")
+        frontend._desktop.clear_capture()
+        frontend._desktop._accept_event(PermissionRequested(
+            "request-1", "test.write", "Write", {"path": "note.txt"},
+            ("filesystem.write",), "model", False,
+        ))
+        expected = json.loads((Path(__file__).resolve().parent
+                               / "fixtures/tauri_bridge_events.json").read_text())
+        self.assertEqual(list(frontend._event_log), expected)
 
     def test_exposes_configured_assistant_identity_to_desktop(self):
         frontend = TauriFrontend()

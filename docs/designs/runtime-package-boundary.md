@@ -1,9 +1,12 @@
 # Runtime package and Python protocol boundary
 
 **Status: Implemented, including the bundled application migration.** The
-standalone runtime and all bundled inter-module surfaces use structural Python
+neutral runtime and all bundled inter-module surfaces use structural Python
 data protocols. The temporary nominal request/event/contribution paths and
 application-package runtime re-exports have been removed.
+The original two-distribution packaging checkpoints below are historical;
+[One Kayden distribution](unified-kayden-distribution.md) records the current
+packaging. The `kayden_runtime` import and its neutral boundary remain public.
 
 ## Purpose and current baseline
 
@@ -31,7 +34,7 @@ are not required. Data still crosses runtime-mediated ports, not peer objects.
   conformance tests. They need no module factory, task or lifecycle registration.
   Modules can bundle independent equivalent declarations or optionally reuse a
   shared definition. Installation/publication does not activate a provider.
-- `kayden-runtime` / `kayden_runtime` owns generic declaration helpers,
+- `kayden_runtime` owns generic declaration helpers,
   introspection, normalization, value checks, routing, permissions and lifecycle.
   It has no application protocol catalogue or application dependency. The initial
   Python profile uses the standard library; no JSON Schema dependency is needed.
@@ -404,19 +407,20 @@ satisfy a consumer requiring one of those other protocols.
 These proof fixtures now run under the existing routing/lifecycle machinery.
 `tests/test_python_protocols.py` and `tests/test_protocol_composition.py` cover the
 cases below; `tests/protocol_fixtures/` contains independently authored modules.
-`scripts/check_runtime_wheel.py` installs the runtime wheel alone into a clean
-target and executes the non-AI proof under isolated Python with application
-imports blocked. No live model, GUI, microphone or network-provider test is implied.
+`scripts/check_kayden_wheel.py` installs the unified wheel into a clean target
+and executes the non-AI proof under isolated Python with application imports
+blocked. It also checks a small installed application composition. No live
+model, GUI, microphone or network-provider test is implied.
 
 The original proof checkpoint passed 348 tests and 30 subtests on local Python
 3.12, including 53 protocol-specific tests. Migration adds application-specific
 regressions in `tests/test_bundled_protocols.py`: independent provider replacement,
 callback/object rejection, bounded Data, stale controls and nested stream cleanup.
-CI targets the suite and runtime-wheel proof on Python 3.10–3.15: routine
+CI targets the suite and unified-wheel proof on Python 3.10–3.15: routine
 changes test the oldest/latest versions, with all supported minor versions
 checked weekly and on manual dispatch. Wheel builds use normal PEP 517 isolation
 so declared build requirements (including setuptools) are installed independently
-of the test environment. Build tools are not runtime-wheel dependencies. Protocol
+of the test environment. Build tools are not runtime import dependencies. Protocol
 introspection uses `inspect.get_annotations` on Python 3.10–3.13 and
 `annotationlib`'s forward-reference format on Python 3.14+, including signature
 inspection. Deferred event/contribution annotations are not read from raw class
@@ -425,30 +429,18 @@ resolution; unresolved public fields and inherited conflicts still reject.
 Regression tests cover both stringized and deferred declarations, and Qt API
 wiring is tested with optional Qt imports explicitly blocked.
 
-Compatibility verification after this fix: the full suite passes locally on
-Python 3.12 (397 passed, one deferred-only skip, 37 subtests) and Python 3.14
-(398 passed, 37 subtests). Python 3.15 was not installed at that checkpoint.
-After the user upgraded the local environment to Python 3.15.1, the full suite
-passed 436 tests and 38 subtests with no skips. The isolated runtime wheel build
-and standalone non-AI wheel proof also passed on that interpreter.
-Optional Qt, voice and local-model dependencies are outside the base test matrix;
-no blanket Python 3.15 compatibility claim is made for those extras. Live GUI,
-microphone and network-provider checks remain separate from offline regressions.
+The original protocol migration passed source and standalone-runtime tests on
+Python 3.12–3.15. Those counts were historical checkpoints, not permanent
+acceptance targets. The current full suite and unified-wheel proof are run on
+Python 3.10 and 3.15 for ordinary changes, and on every supported minor version
+weekly or by manual dispatch. Optional Qt, voice and local-model dependencies
+are outside the base matrix. Live GUI, microphone and network-provider checks
+remain separate from offline regressions.
 
-Release workflows are independent: `publish-runtime.yml` accepts published
-`runtime-v<version>` releases and `publish.yml` accepts `v<version>` releases,
-each checked against its own project metadata. Runtime publishing installs no
-application package, runs the protocol/composition tests and isolated non-AI
-wheel proof, and uses its own PyPI Trusted Publisher with publish-job-only OIDC
-permission. The required runtime version must be published before an application
-release; unchanged runtime versions are not republished with application releases.
-
-Final migration verification on Python 3.12: **358 tests and 33 subtests pass**.
-Both wheel/sdist distributions build and pass metadata checks. Installing the
-runtime wheel alone passes the isolated non-AI proof; installing both wheels
-without source-package imports passes conversation/tool execution and SQLite
-consolidation smoke checks. Personal configuration, credentials, prompts and
-databases were not modified by this migration.
+The single `publish.yml` workflow accepts `v<version>` releases, builds the
+unified distribution, and checks both the neutral non-AI proof and an
+application smoke test from that wheel before publication. It replaces the
+former runtime-only publishing workflow.
 
 | Proof | Required evidence |
 | --- | --- |
@@ -461,7 +453,7 @@ databases were not modified by this migration.
 | Streams/cancellation | Independently declare a feed protocol. Check item/terminal types, order, malformed values, close, nested cancellation, cooperative blocked work, uncooperative timeout and swapping while a stream holds its scope. |
 | Events/contributions | Independently declare event and contribution shapes. Check dynamic/static restrictions, descriptor validation, discovery revisions, ordinary/stream invocation permissions, duplicate IDs and stale-generation rejection/cleanup. |
 | Binary data | Exchange bytes in a record and stream, verifying length limits, mutation isolation and cleanup. Demonstrate private PCM array conversion without host audio imports or branches. |
-| Standalone non-AI host | Install the runtime wheel alone, without application packages or schema libraries. Block assistant/UI imports; run building-monitor requests, streams, events, contributions and swapping. Inspect dependencies as well as imports. |
+| Neutral non-AI host | Install the unified wheel without dependencies in an isolated target. Block application imports; run building-monitor requests, streams, events, contributions and swapping. Verify the runtime namespace has no application imports. |
 
 Include supported Python-version/postponed-annotation cases, equivalent typing
 aliases and union ordering, unsupported/recursive types, missing handlers,
@@ -474,8 +466,12 @@ side effects and ordering. Python reflection cannot prove those meanings.
 All four checkpoints below are implemented. Protocol names, factory IDs,
 configuration identities/bindings/options, credential locations and memory
 storage were preserved. No personal configuration or stored data was rewritten.
+The later boundary correction changed only the bundled inference and context
+configuration result shapes, advancing those two protocol versions to 2. This
+requires participating providers and consumers to upgrade together; it did not
+alter the generic runtime matcher.
 The old central application contracts and generic runtime re-export files are
-removed. `packages/kayden/src/kayden/application/host.py` is the application's presentation/configuration
+removed. `src/kayden/application/host.py` is the application's presentation/configuration
 embedding of the neutral host, not another router or lifecycle engine.
 
 1. Add Python declaration normalization and name-conflict checks to existing
@@ -485,7 +481,8 @@ embedding of the neutral host, not another router or lifecycle engine.
    cooperative cancellation contexts. Extract the neutral runtime package, moving
    assistant/bootstrap and concrete UI host branches to application-side boundary
    code or the optional ordinary UI bridge. Run the entire proof gate from wheels;
-   stop for review before broad application migration.
+   stop for review before broad application migration. This describes the
+   historical extraction step; the runtime namespace now ships in `kayden`.
 3. Migrate connected public surfaces incrementally, beginning with a small
    tool/control path, then the remaining conversation/inference/memory/voice
    boundaries. Keep private classes, use local data conversion, and remove legacy
@@ -493,8 +490,8 @@ embedding of the neutral host, not another router or lifecycle engine.
    host/safe boundary and are not a permanent compatibility architecture.
 4. Remove superseded central definitions and temporary facilities. Re-run
    standalone and default-application regressions. Update implemented-status
-   documents only when behavior actually changes. Local development/CI installs
-   unpublished runtime components explicitly; no mandatory protocol API packages.
+   documents only when behavior actually changes. There are no mandatory
+   protocol API packages.
 
 Keep current instance/implicit-ID rules, configuration aliases/bindings/comments,
 factory IDs, permission operation IDs/defaults, credentials, prompts, memory
@@ -548,8 +545,9 @@ assistant fixture implements the complete inference agreement without importing
 any application module or application class.
 
 Known public envelopes use typed records and explicit operation signatures;
-provider-defined extensible fields use bounded Data. Optional DTOs and helpers in
-`kayden/application/` and `kayden/support/` are application conveniences, never
+provider-defined extensible fields use bounded Data. Conversation presentation
+DTOs live in `kayden/protocols/presentation.py`; local widget commands and
+conversion helpers in `kayden/support/` are optional conveniences, never
 required payload types.
 Property reads are now ordinary read-only requests, and cancellation predicates
 stay inside modules/host contexts rather than public request arguments.
@@ -564,10 +562,11 @@ calls have system origin; trusted application control entrypoints assign user
 origin only to that invocation, without transferring approval to nested calls.
 Authorization arguments retain the generic `{args, kwargs}` envelope.
 
-Presentation DTOs and the optional `WidgetSession` helper are local to each
-attachment. Workflow commands are data requests and workflow updates are
-protocol events; a workflow never receives a connection object or publication
-callback. Module configuration uses declaration-gated generic host services.
+Presentation DTOs express the Conversation protocol's optional typed vocabulary;
+the `WidgetSession` helper and widget-only commands are local to each attachment.
+Workflow commands are data requests and workflow updates are protocol events;
+a workflow never receives a connection object or publication callback. Module
+configuration uses declaration-gated generic host services.
 The permission broker calls an optional provider of its generic prompt contract;
 the runtime has no frontend connection registry or frontend module category.
 

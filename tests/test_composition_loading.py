@@ -21,6 +21,20 @@ def test_passes_options_only_to_selected_factory():
             assert host.modules["weather"].value == "snow"
 
 
+@pytest.mark.parametrize("module_path", (
+    "kayden.modules.openai", "kayden.modules.deepseek", "kayden.modules.chatgpt",
+))
+def test_inference_providers_reject_unknown_options(module_path):
+    from importlib import import_module
+
+    factory = import_module(module_path).Module
+    with patch("kayden.application.configuration.packages",
+               return_value=catalog(**{"example.inference": factory})):
+        with pytest.raises(TypeError, match="unexpected"):
+            Runtime.from_config({"modules": [{"package": "example.inference",
+                                              "options": {"unexpected": True}}]})
+
+
 def test_disabled_instances_are_not_constructed():
     def fail():
         raise AssertionError("disabled module was constructed")

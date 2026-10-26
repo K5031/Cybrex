@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import struct
 import subprocess
 import sys
@@ -6,7 +7,7 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from kayden.application.frontend import (
+from kayden.protocols.presentation import (
     ControlsConfigured,
     IdentityConfigured,
     PermissionRequested,
@@ -20,6 +21,36 @@ from kayden.modules.qt.markdown import render_markdown
 
 
 class QtFrontendTests(unittest.TestCase):
+    def test_qml_loads_with_the_real_backend_offscreen(self):
+        try:
+            import PySide6  # noqa: F401
+        except ImportError:
+            self.skipTest("PySide6 is not installed")
+        code = '''
+from pathlib import Path
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
+from kayden.modules.qt import Module
+from kayden.modules.qt import backend
+from kayden.modules.qt.backend import FrontendBridge
+
+QQuickStyle.setStyle("Basic")
+app = QGuiApplication([])
+engine = QQmlApplicationEngine()
+bridge = FrontendBridge(Module(), engine)
+engine.rootContext().setContextProperty("backend", bridge)
+view = Path(backend.__file__).with_name("view.qml")
+engine.load(QUrl.fromLocalFile(str(view)))
+assert engine.rootObjects(), "Qt could not load the bundled QML view"
+'''
+        env = os.environ.copy()
+        env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+        result = subprocess.run([sys.executable, "-c", code], env=env,
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_is_a_frontend_with_configurable_window_size(self):
         frontend = QtFrontend(width=900, height=640)
 
@@ -52,7 +83,7 @@ class QtFrontendTests(unittest.TestCase):
     def test_api_wiring_runs_without_optional_qt_dependencies(self):
         root = Path(__file__).resolve().parents[1]
         sources = [str(root / path) for path in (
-            "packages/kayden/src", "packages/runtime/src", "tests",
+            "src", "tests",
         )]
         code = f"import sys; sys.path[:0] = {sources!r}\n" + '''
 import importlib.abc
@@ -368,7 +399,7 @@ assert not any(name.startswith("PySide6") for name in sys.modules)
     def test_module_owns_its_qml_and_metadata(self):
         module = (
             Path(__file__).resolve().parents[1]
-            / "packages/kayden/src/kayden/modules/qt"
+            / "src/kayden/modules/qt"
         )
 
         self.assertTrue((module / "view.qml").is_file())

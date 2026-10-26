@@ -2,8 +2,8 @@ import pytest
 
 from helpers import tool_session
 from kayden.support.tool_registration import ToolContribution
-from kayden_runtime import KaydenModule, offer
-from kayden.protocols.tools import ToolProvider
+from kayden_runtime import ApplicationError, Contribution, KaydenModule, Offer, offer
+from kayden.tools import ToolProvider, tool
 from kayden.support.tool_registration import default_operation, tool_contributions
 from kayden_runtime.permissions import OperationDefinition
 
@@ -65,6 +65,48 @@ def test_combines_schemas_and_routes_execution():
     with tool_session(Tool("first", "one"), Tool("second", "two")) as (_host, tools):
         assert [schema["function"]["name"] for schema in tools.schemas()] == ["first", "second"]
         assert tools.execute("second", {}).content == "two"
+
+
+def test_public_contribution_api_supports_a_tool_without_internal_builder():
+    class PublicTool:
+        def offers(self):
+            return (Offer(ToolProvider, {}),)
+
+        def contributions(self):
+            def execute(*, arguments):
+                name = arguments.get("name")
+                if not isinstance(name, str):
+                    raise ApplicationError("name must be text")
+                return f"Hello, {name}."
+
+            return (Contribution(
+                ToolProvider, "tools", "example.greeting.hello",
+                {"name": "hello", "schema": {"type": "function", "function": {
+                    "name": "hello", "parameters": {"type": "object", "properties": {
+                        "name": {"type": "string"}}, "required": ["name"]},
+                }}},
+                {"execute": execute,
+                 "describe": lambda *, arguments, state, result=None: None},
+            ),)
+
+    with tool_session(PublicTool()) as (_host, tools):
+        assert tools.execute("hello", {"name": "Ada"}).content == "Hello, Ada."
+        assert tools.execute("hello", {}).is_error
+
+
+def test_published_tool_builder_registers_one_schema_and_handler():
+    class Greeting:
+        def offers(self):
+            return (Offer(ToolProvider, {}),)
+
+        def contributions(self):
+            return (tool("example.greeting.hello", {"type": "function", "function": {
+                "name": "hello", "parameters": {"type": "object", "properties": {}},
+            }}, lambda arguments: f"Hello, {arguments['name']}."),)
+
+    with tool_session(Greeting()) as (_host, tools):
+        assert tools.execute("hello", {"name": "Ada"}).content == "Hello, Ada."
+        assert tools.execute("hello", {}).is_error
 
 
 def test_rejects_duplicate_names():

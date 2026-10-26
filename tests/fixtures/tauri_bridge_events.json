@@ -1,0 +1,13 @@
+[
+  {"id": 1, "type": "user", "message": "hello"},
+  {"id": 2, "type": "assistant", "text": "hi"},
+  {"id": 3, "type": "status", "message": "Ready"},
+  {"id": 4, "type": "finish", "interrupted": false},
+  {"id": 5, "type": "capture_state", "state": "recording"},
+  {"id": 6, "type": "draft", "text": "partial"},
+  {"id": 7, "type": "model", "model": "deep", "label": "Deep"},
+  {"id": 8, "type": "controls", "controls": [{"id": "input.mute", "label": "Mute", "kind": "toggle", "value": false, "enabled": true, "icon": "mic", "placement": "composer", "options": []}]},
+  {"id": 9, "type": "capture_config", "available": true, "label": "Mic"},
+  {"id": 10, "type": "capture_config", "available": false, "label": "Capture"},
+  {"id": 11, "type": "permission", "requestId": "request-1", "operationId": "test.write", "label": "Write", "arguments": {"path": "note.txt"}, "effects": ["filesystem.write"], "origin": "model", "explicit": false, "previewKind": null, "previewTitle": null, "previewContent": null}
+]

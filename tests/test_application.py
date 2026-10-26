@@ -2,7 +2,12 @@ import threading
 import unittest
 
 from kayden.protocols.events import CoreTextDelta
-from kayden.application.frontend import AssistantText, StatusChanged, TurnFinished, UserMessage
+from kayden.protocols.presentation import (
+    AssistantText,
+    StatusChanged,
+    TurnFinished,
+    UserMessage,
+)
 from kayden.protocols.memory_types import CompactionPlan, ConsolidationResult, MemoryView
 from kayden.modules.conversation.main import _compact_context, _restore_transcript
 
@@ -22,6 +27,51 @@ class _Frontend:
             self.events.append(("finish", event.interrupted))
 
 
+class _MemoryClient:
+    """Test boundary for the private compaction helpers."""
+
+    def __init__(self, memory):
+        self.memory = memory
+
+    def request(self, operation, **kwargs):
+        if operation == "prepare_compaction":
+            return self.memory.prepare_compaction(
+                CompactionPlan(**kwargs["plan"]), kwargs["summary_target_tokens"],
+                kwargs["memory_target_tokens"], kwargs["historical_target_tokens"],
+                kwargs["retry_reason"],
+            )
+        return getattr(self.memory, operation)(**kwargs)
+
+    def view(self):
+        return self.memory.view()
+
+    def plan_compaction(self, keep_recent):
+        return self.memory.plan_compaction(keep_recent)
+
+    def parse_compaction(self, output):
+        return self.memory.parse_compaction(output)
+
+    def commit_compaction(self, plan, result):
+        return self.memory.commit_compaction(plan, result)
+
+
+class _ContextClient:
+    def __init__(self, context):
+        self.context = context
+
+    def configuration(self):
+        return {name: getattr(self.context, name, None) for name in (
+            "summary_target_tokens", "durable_memory_tokens", "historical_summary_tokens",
+        )}
+
+    def request(self, operation, **kwargs):
+        if "view" in kwargs:
+            kwargs["view"] = MemoryView(**kwargs["view"])
+        if operation == "retained_message_count":
+            return min(len(kwargs["view"].messages), self.context.keep_recent_messages)
+        return getattr(self.context, operation)(**kwargs)
+
+
 class ConsolidationTests(unittest.TestCase):
     def test_restores_existing_transcript_into_frontend(self):
         frontend = _Frontend()
@@ -32,7 +82,7 @@ class ConsolidationTests(unittest.TestCase):
             ],
         })()
 
-        _restore_transcript(frontend, memory)
+        _restore_transcript(frontend, _MemoryClient(memory))
 
         self.assertEqual(frontend.events, [
             ("user", "earlier question"),
@@ -98,7 +148,7 @@ class ConsolidationTests(unittest.TestCase):
         memory = Memory()
         core = Core()
 
-        _compact_context(context, memory, core, frontend, interrupted)
+        _compact_context(_ContextClient(context), _MemoryClient(memory), core, frontend, interrupted)
 
         self.assertIsNone(core.tools)
         self.assertEqual(memory.applied, "- retained old detail")
@@ -161,7 +211,7 @@ class ConsolidationTests(unittest.TestCase):
                 yield CoreTextDelta(next(self.outputs))
 
         memory = Memory()
-        _compact_context(Context(), memory, Core(), frontend, interrupted)
+        _compact_context(_ContextClient(Context()), _MemoryClient(memory), Core(), frontend, interrupted)
 
         self.assertEqual(memory.retry_reasons[0], None)
         self.assertIn("conversation summary exceeds 5 tokens", memory.retry_reasons[1])
@@ -219,7 +269,7 @@ class ConsolidationTests(unittest.TestCase):
 
         memory = Memory()
         core = Core()
-        _compact_context(Context(), memory, core, frontend, interrupted)
+        _compact_context(_ContextClient(Context()), _MemoryClient(memory), core, frontend, interrupted)
 
         self.assertEqual(core.calls, 2)
         self.assertEqual(memory.commit_calls, 0)

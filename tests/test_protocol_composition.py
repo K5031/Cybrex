@@ -1,15 +1,16 @@
 import subprocess
+import logging
 import sys
 import threading
 from pathlib import Path
-from typing import Annotated, Generator, Protocol, TypedDict
+from typing import Protocol, TypedDict
 
 import pytest
 
 from kayden_runtime import (
     ApplicationError, BoundaryError, Cancelled, CancellationToken, Composition,
-    DataSubscription, DiscoverySubscription, Event, KaydenModule, Length, Limits,
-    Offer, ProviderError, Requirement, Runtime, current_context, protocol, request, stream,
+    KaydenModule, Limits,
+    Offer, ProviderError, Requirement, Runtime, current_context, protocol, request,
 )
 from kayden_runtime.permissions import InvocationContext, OperationDefinition, PermissionDenied
 from protocol_fixtures import adapter, alternate, consumer, kelvin, provider
@@ -304,7 +305,7 @@ def test_binary_limits_and_unsupported_objects_do_not_run_user_copy_hooks():
             port.call("binary", "echo", data=b"too large")
 
 
-def test_application_errors_and_provider_exceptions_are_not_application_object_transport():
+def test_application_errors_and_provider_exceptions_are_not_application_object_transport(caplog):
     class ErrorData(TypedDict):
         message: str
 
@@ -333,15 +334,19 @@ def test_application_errors_and_provider_exceptions_are_not_application_object_t
         assert error.value.payload == {"message": "business error"}
         assert error.value is not server.error
         server.error = KeyError("implementation-specific")
-        with pytest.raises(ProviderError, match="provider failed"):
-            port.call("errors", "run")
+        with caplog.at_level(logging.ERROR, logger="kayden_runtime.composition"):
+            with pytest.raises(ProviderError, match="provider failed"):
+                port.call("errors", "run")
+        failure = caplog.records[-1]
+        assert "requester=client provider=server protocol=example.errors operation=run" in failure.message
+        assert failure.exc_info[0] is KeyError
         server.error = ApplicationError({"message": 4})
         with pytest.raises(BoundaryError):
             port.call("errors", "run")
 
 
 def test_neutral_runtime_and_fixtures_run_without_application_imports():
-    runtime_path = Path(__file__).resolve().parents[1] / "packages/runtime/src"
+    runtime_path = Path(__file__).resolve().parents[1] / "src"
     if not runtime_path.exists():
         import kayden_runtime
         runtime_path = Path(kayden_runtime.__file__).resolve().parent.parent
@@ -387,7 +392,7 @@ def test_missing_handlers_and_optional_explicit_binding_fail():
         Composition().stage({"monitor": Optional()}, {"monitor": {"weather": "missing"}})
 
 
-def test_stream_terminal_validation_cross_thread_consume_and_cleanup_failure():
+def test_stream_terminal_validation_cross_thread_consume_and_cleanup_failure(caplog):
     class Broken(provider.Module):
         def watch(self, *, count):
             yield {"temperature": 20.0}
@@ -422,8 +427,12 @@ def test_stream_terminal_validation_cross_thread_consume_and_cleanup_failure():
     with Runtime({"sensor": BadClose(), "monitor": consumer.Module()}) as runtime:
         result = runtime.communication.port("monitor").call("feed", "watch")
         next(result)
-        with pytest.raises(ProviderError, match="cleanup"):
-            result.close()
+        with caplog.at_level(logging.ERROR, logger="kayden_runtime.protocols"):
+            with pytest.raises(ProviderError, match="cleanup"):
+                result.close()
+        failure = caplog.records[-1]
+        assert "provider=sensor operation=watch" in failure.message
+        assert failure.exc_info[0] is KeyError
         assert runtime.communication._active == 0
         assert not runtime.communication._active_tokens
 

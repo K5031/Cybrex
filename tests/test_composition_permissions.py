@@ -4,7 +4,8 @@ from helpers import ControlModule, ControlConsumer, control_connection
 
 from kayden.protocols.tools import ToolCatalog as TOOLS
 from kayden.support.control_registration import ControlContribution
-from kayden.application.frontend import InvokeControl, PermissionRequested, ResolvePermission
+from kayden.protocols.presentation import PermissionRequested, ResolvePermission
+from kayden.support.widget_commands import InvokeControl
 from kayden_runtime import KaydenModule, Requirement, offer
 from kayden.modules.tools_service import Module as Tools
 from kayden.protocols.tools import ToolProvider

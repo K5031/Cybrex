@@ -1,0 +1,1 @@
+"""Installable Kayden module examples."""

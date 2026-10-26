@@ -78,7 +78,8 @@ implementation code, not another module-authoring API. Build offers,
 contributions, subscriptions, and tasks using the runtime primitives below.
 
 A consumer declares the same protocol under an alias and calls through its
-port. This standalone check needs only `kayden-runtime` installed:
+port. This standalone check needs `kayden` installed, but imports only its
+neutral `kayden_runtime` API:
 
 ```python
 from kayden_runtime import Requirement, Runtime
@@ -113,7 +114,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hello-kayden-module"
 version = "0.1.0"
-dependencies = ["kayden-runtime>=0.1.0"]
+dependencies = ["kayden>=0.1.0"]
 
 [project.entry-points."kayden.modules"]
 "example.hello_provider" = "hello_module:Module"
@@ -131,6 +132,70 @@ explicitly. Loading a provider alone does not make it an AI tool or draw a UI;
 some configured consumer must require or discover what it provides. For local
 development, reinstall an editable package after changing its entry-point
 metadata.
+
+### Check an installed module
+
+Run `kayden module check example.hello_provider` after installing its entry
+point. The checker constructs that one module, validates its offers,
+requirements, contributions, subscriptions, and basic tool schema shape, then
+calls `stop()`. It does not attach or activate the module or start its tasks.
+Use `--options '{"setting": "value"}'` for constructor options. It supplies
+inert declarations for external requirements, so an isolated pass does **not**
+prove that a real composition has compatible providers.
+
+To validate actual provider matching and bindings without starting tasks, run
+`kayden module check example.hello_provider --config path/to/config.toml`.
+This constructs every enabled module in that config; model or hardware
+constructors may be slow or have effects. It still does not activate modules.
+Add `--verbose` to show the original traceback for a failed check.
+The [installable starter examples](../examples/modules/README.md) include a
+request provider, an AI tool, and a frontend control.
+
+### Make a model-callable tool
+
+A request provider is not automatically an AI tool. To expose one, use the
+published `ToolProvider` protocol and its optional `tool()` builder. This
+example uses no bundled `kayden.support` code:
+
+```python
+from kayden_runtime import Offer
+from kayden.tools import ToolProvider, tool
+
+
+class Module:
+    def offers(self):
+        return (Offer(ToolProvider, {}),)
+
+    def contributions(self):
+        return (tool(
+            "example.greeting.hello",
+            {
+                "type": "function", "function": {
+                    "name": "hello", "description": "Greet a person by name.",
+                    "parameters": {"type": "object", "properties": {
+                        "name": {"type": "string"}}, "required": ["name"],
+                        "additionalProperties": False},
+                },
+            },
+            self.execute,
+        ),)
+
+    def execute(self, arguments):
+        name = arguments.get("name")
+        if not isinstance(name, str):
+            raise ValueError("name must be text")
+        return f"Hello, {name}."
+```
+
+Install the module, enable it alongside `kayden.tools_service` and a tool-aware
+action module, and use the same entry-point registration shown above. The
+contribution ID is namespaced, while the schema's function name is what the
+model sees. The runtime validates the contribution and routes its actions;
+`ToolCatalog` collects them and rejects duplicate model-visible names. The
+builder turns expected `ValueError`, `TypeError`, and `KeyError` failures into
+declared application errors. Supply `operation=OperationDefinition(...)` when
+the action needs a specific permission policy. Direct `Contribution` authoring
+remains available for unusual cases.
 
 ## Choose the communication mechanism
 
@@ -326,6 +391,10 @@ cooperative calls; it is not a sandbox for arbitrary Python code.
   that receives unsolicited events or contribution snapshots.
 - **Duplicate tool name:** The assistant tool catalog rejects two model-visible
   tools with the same name, even when their contribution IDs differ.
+- **Provider failure:** Undeclared Python exceptions become an opaque
+  `ProviderError` at the communication boundary. The host logs the original
+  traceback with provider, operation, and call ID for local debugging; raise a
+  declared `ApplicationError` for expected user-facing failures.
 
 For the underlying rules, see [module communication](designs/module-communication.md)
 and [runtime lifecycle](designs/runtime-and-modules.md). The

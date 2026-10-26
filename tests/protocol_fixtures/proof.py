@@ -1,4 +1,4 @@
-"""Stdlib-only proof, run against source and against the installed runtime wheel."""
+"""Stdlib-only proof, run against source and the isolated Kayden wheel."""
 import builtins
 import sys
 import struct

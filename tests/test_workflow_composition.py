@@ -1,9 +1,14 @@
 import threading
 
 from kayden.protocols.events import CoreTextDelta, CoreToolCall
-from kayden.application.frontend import (
-    AssistantText, DraftChanged, FinishCapture, StartCapture, SubmitMessage,
-    TurnFinished, UserMessage,
+from kayden.protocols.presentation import (
+    AssistantText,
+    DraftChanged,
+    FinishCapture,
+    StartCapture,
+    SubmitMessage,
+    TurnFinished,
+    UserMessage,
 )
 from kayden_runtime import KaydenModule, Requirement, offer
 from kayden.support.inference_registration import inference_offer

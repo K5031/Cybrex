@@ -10,11 +10,17 @@ import pytest
 
 from kayden.support.control_registration import ControlContribution
 from kayden.protocols.events import TextDelta, ToolFinished, ToolResult, ToolStarted, UsageReported
-from kayden.application.frontend import (
-    ApplyModuleSelections, InvokeControl, PermissionRequested, ResolvePermission,
-    SelectModel, StatusChanged,
-    SubmitMessage, ToolActivityFinished, ToolActivityStarted, TurnFinished,
+from kayden.protocols.presentation import (
+    PermissionRequested,
+    ResolvePermission,
+    SelectModel,
+    StatusChanged,
+    SubmitMessage,
+    ToolActivityFinished,
+    ToolActivityStarted,
+    TurnFinished,
 )
+from kayden.support.widget_commands import ApplyModuleSelections, InvokeControl
 from kayden_runtime import DataSubscription, KaydenModule, Requirement
 from kayden.protocols.inference import Inference
 from kayden.support.inference_registration import inference_offer
@@ -315,7 +321,6 @@ def test_headless_module_consumes_conversation_updates_with_ordinary_subscriptio
     }
     with Runtime(modules) as host:
         port = host.communication.port("observer")
-        port.call("conversation", "connect")
         port.call("conversation", "submit", message="question")
         assert finished.wait(2)
     assert any(item["type"] == "AssistantText" for item in received)
@@ -374,9 +379,6 @@ class SpeechInput(KaydenModule):
         if value is None:
             raise EOFError
         return value
-
-    def has_input(self):
-        return not self.values.empty()
 
     def stop(self):
         self.stopped = True

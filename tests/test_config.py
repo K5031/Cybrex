@@ -8,7 +8,7 @@ import unittest
 
 class ConfigTests(unittest.TestCase):
     def test_console_command_is_named_kayden(self):
-        project_file = Path(__file__).resolve().parents[1] / "packages/kayden/pyproject.toml"
+        project_file = Path(__file__).resolve().parents[1] / "pyproject.toml"
         project_text = project_file.read_text()
 
         self.assertIn('name = "kayden"', project_text)
@@ -16,7 +16,7 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn("py-modules", project_text)
 
     def test_import_has_no_filesystem_side_effect_and_load_creates_defaults(self):
-        source_dir = str(Path(__file__).resolve().parents[1] / "packages/kayden/src")
+        source_dir = str(Path(__file__).resolve().parents[1] / "src")
         with tempfile.TemporaryDirectory() as home:
             code = """
 from pathlib import Path

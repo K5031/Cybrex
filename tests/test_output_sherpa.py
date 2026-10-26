@@ -52,7 +52,7 @@ def play(module, frames):
 
 def test_import_and_probe_help_do_not_load_native_or_old_backends():
     root = Path(__file__).resolve().parents[1]
-    paths = [str(root / path) for path in ("packages/kayden/src", "packages/runtime/src")]
+    paths = [str(root / "src")]
     code = f"import sys; sys.path[:0] = {paths!r}\n" + '''
 import importlib.abc
 from unittest.mock import patch

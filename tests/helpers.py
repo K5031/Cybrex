@@ -9,10 +9,13 @@ from kayden_runtime import DiscoverySubscription, KaydenModule, Requirement
 from kayden_runtime.governance import PermissionPrompt
 from kayden.modules.tools_service import Module as ToolService
 from kayden.application.host import Runtime
-from kayden.application.frontend import (
-    ControlsConfigured, InvokeControl, PermissionRequested,
-    ResolvePermission, StatusChanged,
+from kayden.protocols.presentation import (
+    ControlsConfigured,
+    PermissionRequested,
+    ResolvePermission,
+    StatusChanged,
 )
+from kayden.support.widget_commands import InvokeControl
 from kayden.support.widget_session import WidgetSession
 from kayden.protocols.events import ToolResult
 from kayden.protocols.conversation import Controls

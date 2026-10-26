@@ -18,7 +18,7 @@ not remove these dependencies.
 Keep bundled protocol specifications separate from executable modules:
 
 ```text
-packages/kayden/src/kayden/
+src/kayden/
   protocols/     # passive, named specifications and public payload types
   modules/       # executable providers and consumers
   support/       # optional reusable application helpers, no active modules
@@ -58,11 +58,17 @@ Only passive protocol declarations and public payload shapes belong in
 `protocols/`; it does not own handlers, adapters, credentials, widgets, or
 lifecycles. Conversion code for a module's private types can live with that
 module. Reused conversion code for bundled modules lives in
-`kayden/support/`; they have no module lifecycle or provider dependency. Local
-presentation DTOs belong to `kayden/application/`, while the optional
-`WidgetSession` helper belongs to `kayden/support/` and is created by an
-ordinary module task. Moving registration helpers into `protocols/` would
-merely hide implementation coupling in a new folder.
+`kayden/support/`; it has no module lifecycle or provider dependency.
+The optional public `kayden.tools` builder creates ordinary `ToolProvider`
+contributions from a schema and handler. It lives outside `protocols/` because
+registration is executable behavior, and outside `kayden_runtime` because
+model-callable tools are application vocabulary.
+Conversation presentation commands and events belong to its protocol vocabulary
+in `kayden/protocols/presentation.py`. Commands interpreted only by the bundled
+widget attachment belong to `kayden/support/widget_commands.py`, alongside
+the optional `WidgetSession` helper. Both are created or used by ordinary module
+tasks. Moving registration helpers into `protocols/` would merely hide
+implementation coupling in a new folder.
 
 ## Migration and checks
 
@@ -85,9 +91,14 @@ are shipped in the single `kayden` wheel.
 
 The old `kayden.modules.<feature>.protocols`, registration-helper, and
 `kayden.modules.conversation.frontend` import paths were removed. External
-modules importing those Python paths must update to `kayden.protocols`,
-`kayden.support`, or `kayden.application.frontend`. Protocol names, versions,
-payloads, configuration IDs, credentials, and stored memory do not change.
+modules importing those Python paths must update to `kayden.protocols` or
+`kayden.support`. The temporary `kayden.application.frontend` path has likewise
+been removed in favor of `kayden.protocols.presentation` and
+`kayden.support.widget_commands`. Protocol names, versions, payloads,
+configuration IDs, credentials, and stored memory do not change.
+The later architecture boundary correction advanced the `kayden.inference` and
+`kayden.context` declarations to version 2 with required configuration fields;
+providers and consumers of those protocols must migrate together.
 
 ## Trade-off
 
